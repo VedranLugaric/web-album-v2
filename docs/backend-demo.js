@@ -1,0 +1,29 @@
+// The sample album (album.html#primjer). Nothing is sent anywhere: added photos stay on the visitor's device.
+
+export const sizes = ['thumb', 'view'];
+
+// newest first
+const ready = ['lights_1600x1066', 'cake_960x1280', 'confetti_960x720', 'disco_960x1200', 'flutes_960x1280', 'lights2_960x1280',
+  'cake2_960x960', 'candles_1280x960', 'toast_960x960', 'setting_960x1280', 'bouquet_960x1280', 'rings_1280x960'];
+const added = [];
+const local = new Map();
+let arrived = 9;
+
+export const photoUrl = (_album, id, size) =>
+  local.get(id)?.[size] ?? `img/${id.split('_')[0]}${size === 'thumb' ? '-s.webp' : '.jpg'}`;
+export const downloadUrl = (album, id) => photoUrl(album, id, 'view');
+
+// Every refresh brings one more photo, as it would during the wedding.
+export const getAlbum = async () => ({
+  name: 'Ana i Marko',
+  subtitle: 'Topla večer pod svjetlima',
+  date: '2026-09-12',
+  cover: null,
+  photos: [...added, ...ready.slice(-arrived++)],
+  admin: false,
+});
+
+export async function upload(_album, id, size, blob) {
+  local.set(id, { ...local.get(id), [size]: URL.createObjectURL(blob) });
+  if (size === 'view') added.unshift(id);
+}

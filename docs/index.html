@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="hr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#141414">
+  <title>Album s vjenčanja</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="img/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/ruthie.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="index.js"></script>
+</head>
+<body>
+  <main>
+  <header class="hero lobby dark">
+    <img class="backdrop" src="img/cover.jpg" alt="">
+    <nav class="top">
+      <a class="logo" href="./" aria-label="Album s vjenčanja">Album<span>s vjenčanja</span></a>
+      <a class="button underlined" href="album.html#primjer">Ogledni album</a>
+    </nav>
+    <h1>Vjenčanja očima <em>gostiju</em>.</h1>
+    <p id="welcome">Gosti otvaraju album QR kodom sa stola. Ovdje se prijavljuje organizator.</p>
+    <p id="error" class="error" role="alert"></p>
+    <form id="login" class="panel" hidden>
+      <div id="email-field">
+        <label for="email">E-mail</label>
+        <input id="email" type="email" autocomplete="username">
+      </div>
+      <label for="password">Lozinka</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button class="primary">Prijava</button>
+    </form>
+    <button id="new" type="button" class="primary" hidden>Novi album</button>
+  </header>
+  <div id="weddings" class="weddings" hidden></div>
+  </main>
+
+  <dialog id="editor" class="sheet dark" aria-labelledby="editor-title">
+    <form id="details" class="panel">
+      <h2 id="editor-title"></h2>
+      <label for="names">Imena mladenaca</label>
+      <input id="names" type="text" maxlength="80" placeholder="Ana i Marko" required>
+      <label for="date">Datum vjenčanja</label>
+      <input id="date" type="date" max="2099-12-31">
+      <label for="subtitle">Kratki opis</label>
+      <input id="subtitle" type="text" maxlength="80" placeholder="Topla večer pod svjetlima">
+      <label for="photo">Naslovna fotografija</label>
+      <input id="photo" type="file" accept="image/*">
+      <label id="photo-name" for="photo" class="button pick"></label>
+      <p id="editor-error" class="error" role="alert"></p>
+      <button id="save" class="primary">Spremi</button>
+    </form>
+    <button id="editor-close" type="button" class="underlined">Odustani</button>
+  </dialog>
+
+  <dialog id="card" class="sheet dark" aria-label="Kartica za stol">
+    <div class="print"><canvas id="card-preview" role="img"></canvas></div>
+    <a id="card-link" class="url"></a>
+    <div class="actions">
+      <button id="card-print" type="button">Kartica za tisak</button>
+      <button id="card-qr" type="button">Samo QR kod</button>
+      <button id="card-close" type="button">Zatvori</button>
+    </div>
+  </dialog>
+</body>
+</html>

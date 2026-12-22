@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "web-album-v2", "runtimeExecutable": "node", "runtimeArgs": ["server.js"], "port": 3000 }
+  ]
+}

@@ -1,0 +1,19 @@
+services:
+  app:
+    build: .
+    init: true
+    restart: unless-stopped
+    environment:
+      BASE_URL: https://${DOMAIN:?Postavite DOMAIN u .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Postavite ADMIN_PASSWORD u .env}
+    volumes:
+      - ./data:/data
+  caddy: # HTTPS certificate is obtained automatically
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN} --to app:3000
+    ports: ["80:80", "443:443"]
+    volumes:
+      - caddy_data:/data
+volumes:
+  caddy_data:
