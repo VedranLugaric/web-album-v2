@@ -1,9 +1,10 @@
-import backend from './backend.js?v=5ecbbd54';
-import { drawCard, drawQr } from './card.js?v=5ecbbd54';
-import { $, couple, fillGuests, make, tile } from './dom.js?v=5ecbbd54';
-import { newPhoto, sendPhoto } from './photo.js?v=5ecbbd54';
-import { dateText, fileSize, guestCount, photoCount, signatures, signedBy } from './text.js?v=5ecbbd54';
-import { makeViewer } from './viewer.js?v=5ecbbd54';
+import backend from './backend.js?v=bb4996f8';
+import { drawCard, drawQr } from './card.js?v=bb4996f8';
+import { $, couple, make, tile } from './dom.js?v=bb4996f8';
+import { newPhoto, sendPhoto } from './photo.js?v=bb4996f8';
+import { makePicker } from './picker.js?v=bb4996f8';
+import { dateText, fileSize, guestCount, photoCount, signatures, signedBy } from './text.js?v=bb4996f8';
+import { makeViewer } from './viewer.js?v=bb4996f8';
 
 const wide = matchMedia('(min-width: 1000px)'); // the list and the opened album are then side by side
 let albums = []; // newest first
@@ -97,7 +98,7 @@ async function load() {
 const chosen = new Set();
 const cells = new Map();
 const src = (id, size) => backend.photoUrl(folder.id, id, size);
-const visible = () => signedBy(folder, $('by').value);
+const visible = () => signedBy(folder, picker.value);
 
 async function openFolder() {
   const album = albums.find((a) => a.id === location.hash.slice(1)) ?? (wide.matches ? albums[0] : null);
@@ -106,7 +107,7 @@ async function openFolder() {
   if (album?.id !== folder?.id) {
     chosen.clear();
     cells.clear();
-    $('by').replaceChildren();
+    picker.reset();
     $('contact').replaceChildren();
     scrollTo(0, 0);
   }
@@ -156,7 +157,7 @@ function renderFolder() {
 
   const known = new Set(photos.map((p) => p.id));
   for (const id of chosen) if (!known.has(id)) chosen.delete(id);
-  fillGuests($('by'), folder);
+  picker.fill(folder);
   renderPhotos();
 }
 
@@ -198,7 +199,7 @@ function renderTools() {
   $('all').checked = chosen.size > 0 && chosen.size === shown.length;
   $('all').indeterminate = chosen.size > 0 && chosen.size < shown.length;
 }
-$('by').onchange = () => { chosen.clear(); renderPhotos(); }; // never act on photos that are not in sight
+const picker = makePicker($('by'), () => { chosen.clear(); renderPhotos(); }); // never act on photos that are not in sight
 $('all').onchange = () => {
   chosen.clear();
   if ($('all').checked) for (const { id } of visible()) chosen.add(id);

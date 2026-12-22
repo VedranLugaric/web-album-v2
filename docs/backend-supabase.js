@@ -1,6 +1,6 @@
 // Backend for Supabase; the rules it relies on are in supabase/setup.sql.
 import config from './config.js';
-import { saveZip } from './zip.js?v=5ecbbd54';
+import { saveZip } from './zip.js?v=bb4996f8';
 
 // Originals are not kept: the free plan has 1 GB.
 export const sizes = ['thumb', 'view'];

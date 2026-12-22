@@ -1,9 +1,10 @@
-import real from './backend.js?v=5ecbbd54';
-import * as demo from './backend-demo.js?v=5ecbbd54';
-import { $, button, couple, fillGuests, make, script, tile } from './dom.js?v=5ecbbd54';
-import { newPhoto, randomKey, retry, sendPhoto } from './photo.js?v=5ecbbd54';
-import { cleanName, dateText, photoCount, ratio, signedBy } from './text.js?v=5ecbbd54';
-import { makeViewer } from './viewer.js?v=5ecbbd54';
+import real from './backend.js?v=bb4996f8';
+import * as demo from './backend-demo.js?v=bb4996f8';
+import { $, button, couple, make, script, tile } from './dom.js?v=bb4996f8';
+import { newPhoto, randomKey, retry, sendPhoto } from './photo.js?v=bb4996f8';
+import { makePicker } from './picker.js?v=bb4996f8';
+import { cleanName, dateText, photoCount, ratio, signedBy } from './text.js?v=bb4996f8';
+import { makeViewer } from './viewer.js?v=bb4996f8';
 
 const albumId = location.hash.slice(1);
 const backend = albumId === 'primjer' ? demo : real;
@@ -78,7 +79,7 @@ layout();
 wide.addEventListener('change', layout);
 
 function showPhotos() {
-  const list = signedBy(album, $('by').value);
+  const list = signedBy(album, picker.value);
   const wanted = new Set(list.map((p) => p.id));
   const gone = [...tiles.keys()].filter((id) => !wanted.has(id));
   for (const id of gone) {
@@ -88,8 +89,8 @@ function showPhotos() {
   const fresh = list.filter((p) => !tiles.has(p.id));
   // Someone in the middle of the gallery must not lose their place, so there new photos only go on top.
   const among = $('columns').getBoundingClientRect().top < 0 || document.activeElement.matches('.tile');
-  const same = by === $('by').value;
-  by = $('by').value;
+  const same = by === picker.value;
+  by = picker.value;
   if (same && among && tiles.size) place(fresh.reverse(), true);
   else if (!same || fresh.length || gone.length) layout();
   for (const { id, guest } of list) {
@@ -97,7 +98,7 @@ function showPhotos() {
   }
   viewer.update({ ...album, photos: list });
 }
-$('by').onchange = showPhotos;
+const picker = makePicker($('by'), showPhotos);
 
 // The organizer's tools in the viewer.
 const change = (question, work) => async (id) => {
@@ -139,7 +140,7 @@ async function refresh() {
     album.open ? photos.length && 'Nove stižu same, čim ih netko doda.' : 'Dodavanje slika je završeno.',
   ].filter(Boolean).join(' ');
   $('by').hidden = !photos.length;
-  fillGuests($('by'), album);
+  picker.fill(album);
   showPhotos();
   return true;
 }
@@ -279,7 +280,7 @@ async function enqueue(items) {
   running = false;
   lock?.release().catch(() => {});
   render();
-  $('by').value = ''; // what has just been added must be in sight
+  picker.reset(); // what has just been added must be in sight
   refresh().catch(() => {});
 }
 

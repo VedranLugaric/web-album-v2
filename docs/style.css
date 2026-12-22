@@ -131,7 +131,7 @@ button:disabled { opacity: .4; cursor: default; }
 .gallery { padding: calc(var(--swell) + 56px) 16px 120px; }
 .intro { display: grid; gap: 16px; margin-bottom: 48px; text-align: center; }
 .intro p:last-of-type { max-width: 320px; margin-inline: auto; }
-.intro select { justify-self: center; width: min(100%, 320px); }
+.intro .by { justify-self: center; width: min(100%, 320px); }
 .columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: start; gap: 8px; }
 .column { display: grid; gap: 8px; }
 .tile { display: block; width: 100%; min-height: 0; padding: 0; border: 0; background: rgb(53 51 47 / .12); }
@@ -216,11 +216,30 @@ dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin
 .panel label:not(:first-child, .pick), .panel .fields + label { margin-top: 12px; }
 .panel button { margin-top: 16px; }
 .panel h2 { margin-bottom: 16px; font-size: 44px; }
-input:not([type=file], [type=checkbox]), select { width: 100%; min-height: 48px; margin: 0; padding: 0 16px; border: 1px solid var(--line); border-radius: 0; background-color: transparent; color: var(--title); font: inherit; -webkit-appearance: none; appearance: none; }
+input:not([type=file], [type=checkbox]) { width: 100%; min-height: 48px; margin: 0; padding: 0 16px; border: 1px solid var(--line); border-radius: 0; background-color: transparent; color: var(--title); font: inherit; -webkit-appearance: none; appearance: none; }
 .dark input:not([type=checkbox]) { background-color: var(--ink-raised); }
-select { padding-right: 40px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2335332f' stroke-width='1.5'%3E%3Cpath d='m1 1 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 16px center; text-overflow: ellipsis; }
 ::placeholder { color: var(--muted); opacity: 1; }
 .panel .pick { display: block; overflow: hidden; padding: 0 16px; border-color: var(--line); background: var(--ink-raised); color: var(--muted); font-size: 16px; line-height: 46px; text-overflow: ellipsis; text-transform: none; white-space: nowrap; }
+/* Whose photos are shown: the field is signed like a photo, the names are listed under it. */
+.by { position: relative; min-width: 0; text-align: left; }
+.by.open { z-index: 3; }
+.by.open::before { content: ""; position: fixed; inset: 0; } /* a tap beside the list only closes it */
+html:has(.by.open) { scroll-behavior: smooth; }
+.by button { position: relative; justify-content: flex-start; gap: 4px; width: 100%; padding: 0 44px 0 16px; border-color: var(--line); font-size: 16px; text-transform: none; }
+.by button, .by button:hover:enabled { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2335332f' stroke-width='1.5'%3E%3Cpath d='m1 1 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 16px center; color: var(--muted); }
+.by.open button { border-color: var(--title); }
+@media (hover: hover) {
+  .by button:hover:enabled { border-color: var(--title); }
+  .people input:hover { background-color: rgb(53 51 47 / .07); }
+}
+.by button em { flex: 1; min-width: 0; overflow: hidden; padding: 0 8px; color: var(--title); font-size: 32px; line-height: 46px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.count { color: var(--muted); font: 14px Figtree, sans-serif; font-variant-numeric: tabular-nums; }
+.people { position: absolute; top: calc(100% + 8px); width: 100%; max-height: min(400px, 60vh); overflow-y: auto; overscroll-behavior: contain; scroll-margin: 16px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; border: 1px solid var(--line); background: var(--paper); box-shadow: 0 16px 40px -12px rgb(20 20 20 / .4); animation: appear .25s; }
+.people label { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 8px 16px; color: var(--title); font: 22px/1.1 var(--serif); overflow-wrap: anywhere; }
+.people label + label { border-top: 1px solid var(--line); }
+.people input { position: absolute; inset: 0; height: 100%; min-height: 0; border: 0; cursor: pointer; } /* the whole row */
+.people input:focus-visible { outline-offset: -2px; }
+.people :checked + span { font: 400 32px/.8 var(--script); }
 .check { display: inline-flex; align-items: center; gap: 12px; min-height: 48px; color: var(--title); cursor: pointer; }
 .panel .check { font-size: 16px; text-transform: none; }
 input[type=checkbox] { flex: none; width: 24px; height: 24px; margin: 0; border: 1px solid var(--title); border-radius: 0; background: transparent center / 16px no-repeat; cursor: pointer; -webkit-appearance: none; appearance: none; }
@@ -251,7 +270,13 @@ input[type=checkbox]:indeterminate { background-image: linear-gradient(var(--tit
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .folder .actions > * { flex: 1 0 auto; }
 .tools { position: sticky; z-index: 2; top: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin: 0 -16px 24px; padding: 12px 16px; border: solid var(--line); border-width: 1px 0; background: var(--paper); }
-.tools select { flex: 1 1 120px; width: auto; max-width: 320px; min-width: 0; }
+.tools .by { flex: 1 1 120px; max-width: 320px; }
+@media (max-width: 699px) { /* no room for "Foto by" beside the check box, it is only read aloud */
+  .tools .by button > :first-child { position: absolute; opacity: 0; }
+  .tools .by em { margin-left: -8px; }
+  .tools .by { position: static; } /* the list is as wide as the page then, not as the field */
+  .tools .people { left: 16px; right: 16px; width: auto; }
+}
 .chosen { display: flex; justify-content: space-between; gap: 16px; width: 100%; }
 .chosen button { min-height: 40px; padding: 0 4px; border: 0; font-size: 14px; }
 .contact { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(96px, 26vw, 176px), 1fr)); gap: 16px 12px; }
@@ -299,7 +324,7 @@ input[type=checkbox]:indeterminate { background-image: linear-gradient(var(--tit
   .folder .back { display: none; }
   .folder-head { padding-bottom: 56px; }
   .tools { margin-inline: -56px; padding-inline: 56px; }
-  .tools select { flex: none; width: 280px; }
+  .tools .by { flex: none; width: 280px; }
   .contact { gap: 24px 16px; }
 }
 
