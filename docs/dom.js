@@ -1,5 +1,5 @@
 // Small helpers shared by both pages.
-import { signatures, splitNames } from './text.js?v=b3643453';
+import { signatures, splitNames } from './text.js?v=5ecbbd54';
 
 // Inside someone else's page the organizer could be tricked into clicking, so the page stays blank there.
 // GitHub Pages cannot send the header that forbids framing.

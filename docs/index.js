@@ -1,9 +1,9 @@
-import backend from './backend.js?v=b3643453';
-import { drawCard, drawQr } from './card.js?v=b3643453';
-import { $, couple, fillGuests, make, tile } from './dom.js?v=b3643453';
-import { newPhoto, sendPhoto } from './photo.js?v=b3643453';
-import { dateText, fileSize, guestCount, photoCount, signatures, signedBy } from './text.js?v=b3643453';
-import { makeViewer } from './viewer.js?v=b3643453';
+import backend from './backend.js?v=5ecbbd54';
+import { drawCard, drawQr } from './card.js?v=5ecbbd54';
+import { $, couple, fillGuests, make, tile } from './dom.js?v=5ecbbd54';
+import { newPhoto, sendPhoto } from './photo.js?v=5ecbbd54';
+import { dateText, fileSize, guestCount, photoCount, signatures, signedBy } from './text.js?v=5ecbbd54';
+import { makeViewer } from './viewer.js?v=5ecbbd54';
 
 const wide = matchMedia('(min-width: 1000px)'); // the list and the opened album are then side by side
 let albums = []; // newest first

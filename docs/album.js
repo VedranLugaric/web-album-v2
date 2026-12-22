@@ -1,9 +1,9 @@
-import real from './backend.js?v=b3643453';
-import * as demo from './backend-demo.js?v=b3643453';
-import { $, button, couple, fillGuests, make, script, tile } from './dom.js?v=b3643453';
-import { newPhoto, randomKey, retry, sendPhoto } from './photo.js?v=b3643453';
-import { cleanName, dateText, photoCount, ratio, signedBy } from './text.js?v=b3643453';
-import { makeViewer } from './viewer.js?v=b3643453';
+import real from './backend.js?v=5ecbbd54';
+import * as demo from './backend-demo.js?v=5ecbbd54';
+import { $, button, couple, fillGuests, make, script, tile } from './dom.js?v=5ecbbd54';
+import { newPhoto, randomKey, retry, sendPhoto } from './photo.js?v=5ecbbd54';
+import { cleanName, dateText, photoCount, ratio, signedBy } from './text.js?v=5ecbbd54';
+import { makeViewer } from './viewer.js?v=5ecbbd54';
 
 const albumId = location.hash.slice(1);
 const backend = albumId === 'primjer' ? demo : real;

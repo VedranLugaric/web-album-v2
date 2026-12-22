@@ -1,5 +1,5 @@
 // A photo on the whole screen, signed by the guest who added it. Both pages use it.
-import { button, make, script } from './dom.js?v=b3643453';
+import { button, make, script } from './dom.js?v=5ecbbd54';
 
 // url(id, size) and saveUrl(id, name) give the addresses. tools are the organizer's buttons: { label: work(id) },
 // where work returns false when nothing was changed.
@@ -8,6 +8,7 @@ export function makeViewer({ url, saveUrl, tools }) {
   let guests = {};
   let current = null;
   let closing = false;
+  let opened = 0; // when, in milliseconds
 
   const ambient = make('img', { className: 'ambient', alt: '' });
   const photo = make('img');
@@ -70,6 +71,10 @@ export function makeViewer({ url, saveUrl, tools }) {
     photo.removeAttribute('src');
   });
   dialog.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+  // A tap beside the photo closes it, except for the second half of a double click that has just opened it.
+  dialog.addEventListener('click', (e) => {
+    if (e.target !== photo && !e.target.closest('button, a') && performance.now() - opened > 500) close();
+  });
   dialog.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft') step(-1);
     if (e.key === 'ArrowRight') step(1);
@@ -88,6 +93,7 @@ export function makeViewer({ url, saveUrl, tools }) {
 
   return {
     open(id) {
+      opened = performance.now();
       show(id);
       dialog.showModal();
       history.pushState({ viewer: true }, ''); // so the phone's Back button closes the photo, not the page
