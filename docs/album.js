@@ -1,9 +1,9 @@
-import real from './backend.js?v=6eae3f15';
-import * as demo from './backend-demo.js?v=6eae3f15';
-import { $, button, couple, make, script, tile } from './dom.js?v=6eae3f15';
-import { newPhoto, randomKey, retry, sendPhoto } from './photo.js?v=6eae3f15';
-import { cleanName, dateText, photoCount, ratio } from './text.js?v=6eae3f15';
-import { makeViewer } from './viewer.js?v=6eae3f15';
+import real from './backend.js?v=b3643453';
+import * as demo from './backend-demo.js?v=b3643453';
+import { $, button, couple, fillGuests, make, script, tile } from './dom.js?v=b3643453';
+import { newPhoto, randomKey, retry, sendPhoto } from './photo.js?v=b3643453';
+import { cleanName, dateText, photoCount, ratio, signedBy } from './text.js?v=b3643453';
+import { makeViewer } from './viewer.js?v=b3643453';
 
 const albumId = location.hash.slice(1);
 const backend = albumId === 'primjer' ? demo : real;
@@ -12,7 +12,7 @@ $('note').hidden = backend !== demo;
 $('back').href = backend === demo ? './' : `./#${albumId}`;
 addEventListener('hashchange', () => location.reload());
 const src = (id, size) => backend.photoUrl(albumId, id, size);
-let photos = []; // newest first, { id, guest }
+let album = { photos: [], guests: {} }; // photos are { id, guest }, newest first
 
 // --- Opening ---
 
@@ -37,8 +37,9 @@ function showOpening({ name, subtitle, date, cover, open }) {
 
 // --- Gallery ---
 
-const tiles = new Map();
+const tiles = new Map(); // the photos on the page
 const wide = matchMedia('(min-width: 1000px)');
+let by = ''; // whose photos they are, empty for everyone's
 
 function tileOf(id) {
   if (!tiles.has(id)) {
@@ -49,26 +50,54 @@ function tileOf(id) {
   return tiles.get(id);
 }
 
-// Each photo goes on top of the shortest column, the oldest first, so a new one never moves the others to another column.
-function place(list) {
+// Each photo goes to the column that is the shortest at that moment, under the photos in it or on top of them.
+function place(list, onTop) {
   const columns = [...$('columns').children];
-  const heights = columns.map((el) => el.offsetHeight);
-  const width = columns[0].clientWidth;
-  for (const { id } of [...list].reverse()) {
+  const { width } = columns[0].getBoundingClientRect();
+  const gap = parseFloat(getComputedStyle(columns[0]).rowGap);
+  const heights = columns.map((el) => el.offsetHeight && el.offsetHeight + gap);
+  for (const { id } of list) {
     const at = heights.indexOf(Math.min(...heights));
-    heights[at] += width / ratio(id) + 16;
-    columns[at].insertBefore(tileOf(id), columns[at].querySelector('.tile'));
+    heights[at] += width / ratio(id) + gap;
+    columns[at].insertBefore(tileOf(id), onTop ? columns[at].querySelector('.tile') : null);
   }
 }
 
+// Placed from the newest on, so no photo is above one that was added after it.
 function layout() {
-  $('gallery').prepend($('intro'));
-  $('columns').replaceChildren(...Array.from({ length: wide.matches ? 3 : 2 }, () => make('div', { className: 'column' })));
-  if (wide.matches) $('columns').children[1].append($('intro')); // on a wide screen the heading sits among the photos
-  place(photos);
+  const count = wide.matches ? 3 : 2;
+  if ($('columns').childElementCount !== count) {
+    $('gallery').prepend($('intro'));
+    $('columns').replaceChildren(...Array.from({ length: count }, () => make('div', { className: 'column' })));
+    if (wide.matches) $('columns').children[1].append($('intro')); // on a wide screen the heading sits among the photos
+  }
+  for (const el of tiles.values()) el.remove();
+  place(signedBy(album, by));
 }
 layout();
 wide.addEventListener('change', layout);
+
+function showPhotos() {
+  const list = signedBy(album, $('by').value);
+  const wanted = new Set(list.map((p) => p.id));
+  const gone = [...tiles.keys()].filter((id) => !wanted.has(id));
+  for (const id of gone) {
+    tiles.get(id).remove();
+    tiles.delete(id);
+  }
+  const fresh = list.filter((p) => !tiles.has(p.id));
+  // Someone in the middle of the gallery must not lose their place, so there new photos only go on top.
+  const among = $('columns').getBoundingClientRect().top < 0 || document.activeElement.matches('.tile');
+  const same = by === $('by').value;
+  by = $('by').value;
+  if (same && among && tiles.size) place(fresh.reverse(), true);
+  else if (!same || fresh.length || gone.length) layout();
+  for (const { id, guest } of list) {
+    tiles.get(id).firstChild.alt = ['Otvori sliku', album.guests[guest]].filter(Boolean).join(', foto by ');
+  }
+  viewer.update({ ...album, photos: list });
+}
+$('by').onchange = showPhotos;
 
 // The organizer's tools in the viewer.
 const change = (question, work) => async (id) => {
@@ -91,28 +120,27 @@ const viewer = makeViewer({
 });
 
 async function refresh() {
-  const album = valid ? await backend.getAlbum(albumId) : null;
+  const now = valid ? await backend.getAlbum(albumId) : null;
   $('loading').hidden = true;
-  $('missing').hidden = Boolean(album);
-  if (!album) return false;
+  $('missing').hidden = Boolean(now);
+  if (!now) return false;
+  album = now;
   showOpening(album);
   for (const part of ['story', 'gallery', 'closing']) $(part).hidden = false;
   $('back').hidden = !album.admin && backend !== demo; // guests have nowhere to go back to
   $('add').hidden = $('files').hidden = !album.open;
   $('bar').hidden = !album.open && !total && !me; // a name can still be changed after the album is closed
 
-  photos = album.photos;
+  const { photos } = album;
   $('headline').replaceChildren(...(photos.length || !album.open
     ? ['Trenuci koje ste ', script('uhvatili'), '.'] : ['Vaša ', script('slika'), ' može biti prva.']));
   $('count').textContent = [
     photos.length ? `${photoCount(photos.length)}.` : album.open ? 'Odaberite je iz mobitela i vidjet će je svi gosti.' : 'Još nema slika.',
     album.open ? photos.length && 'Nove stižu same, čim ih netko doda.' : 'Dodavanje slika je završeno.',
   ].filter(Boolean).join(' ');
-  const wanted = new Set(photos.map((p) => p.id));
-  for (const [id, el] of tiles) if (!wanted.has(id)) { el.remove(); tiles.delete(id); }
-  place(photos.filter((p) => !tiles.has(p.id)));
-  for (const { id, guest } of photos) tiles.get(id).firstChild.alt = ['Otvori sliku', album.guests[guest]].filter(Boolean).join(', foto ');
-  viewer.update(album);
+  $('by').hidden = !photos.length;
+  fillGuests($('by'), album);
+  showPhotos();
   return true;
 }
 
@@ -251,6 +279,7 @@ async function enqueue(items) {
   running = false;
   lock?.release().catch(() => {});
   render();
+  $('by').value = ''; // what has just been added must be in sight
   refresh().catch(() => {});
 }
 

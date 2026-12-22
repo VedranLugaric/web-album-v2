@@ -1,5 +1,5 @@
 // A photo on the whole screen, signed by the guest who added it. Both pages use it.
-import { button, make, script } from './dom.js?v=6eae3f15';
+import { button, make, script } from './dom.js?v=b3643453';
 
 // url(id, size) and saveUrl(id, name) give the addresses. tools are the organizer's buttons: { label: work(id) },
 // where work returns false when nothing was changed.
@@ -35,7 +35,7 @@ export function makeViewer({ url, saveUrl, tools }) {
     const i = at();
     const guest = guests[photos[i].guest];
     photo.alt = `Slika ${i + 1} od ${photos.length}`;
-    credit.replaceChildren(...(guest ? ['Foto ', script(guest)] : []));
+    credit.replaceChildren(...(guest ? ['Foto by ', script(guest)] : []));
     position.textContent = `${i + 1} / ${photos.length}`;
     prev.disabled = i === 0;
     next.disabled = i === photos.length - 1;

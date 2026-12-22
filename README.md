@@ -43,9 +43,9 @@ oznaku verzije obično osvježavanje stranice odmah povuče sve nove.
 
 - `/` je prostor organizatora. Ondje napravite album (imena, datum, kratki opis, naslovna fotografija), preuzmete
   karticu za tisak (A5) ili samo QR kod, pregledate slike po gostu, preuzmete ih, obrišete ili zatvorite album za nove slike.
-- `/album.html#ID` je album koji gosti otvaraju QR kodom. Slike vide odmah, a prije prvog dodavanja upišu ime. Uređaj ga
-  pamti, a novo ime mijenja potpis i na svim slikama koje su s njega već dodane. Prijavljeni organizator ovdje može sliku
-  obrisati ili je postaviti na naslovnicu.
+- `/album.html#ID` je album koji gosti otvaraju QR kodom. Slike vide odmah, najnovije prve, i mogu prikazati samo one
+  koje je dodala jedna osoba. Prije prvog dodavanja upišu ime. Uređaj ga pamti, a novo ime mijenja potpis i na svim
+  slikama koje su s njega već dodane. Prijavljeni organizator ovdje može sliku obrisati ili je postaviti na naslovnicu.
 - `/album.html#primjer` je ogledni album. Slike se u njega dodaju bez upisa imena i ostaju samo na uređaju posjetitelja.
 
 **Prijava u dva koraka** uključuje se u prostoru organizatora: uz lozinku se tada upisuje i kod iz aplikacije na mobitelu.

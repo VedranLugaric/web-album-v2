@@ -130,7 +130,8 @@ button:disabled { opacity: .4; cursor: default; }
 
 .gallery { padding: calc(var(--swell) + 56px) 16px 120px; }
 .intro { display: grid; gap: 16px; margin-bottom: 48px; text-align: center; }
-.intro p:last-child { max-width: 320px; margin-inline: auto; }
+.intro p:last-of-type { max-width: 320px; margin-inline: auto; }
+.intro select { justify-self: center; width: min(100%, 320px); }
 .columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: start; gap: 8px; }
 .column { display: grid; gap: 8px; }
 .tile { display: block; width: 100%; min-height: 0; padding: 0; border: 0; background: rgb(53 51 47 / .12); }
@@ -257,7 +258,9 @@ input[type=checkbox]:indeterminate { background-image: linear-gradient(var(--tit
 .frame { position: relative; display: grid; gap: 4px; min-width: 0; }
 .frame .tile { aspect-ratio: 1; }
 .frame:has(:checked) .tile { outline: 2px solid var(--title); outline-offset: 2px; }
-.frame figcaption { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.frame figcaption { display: grid; min-width: 0; font-size: 14px; line-height: 1.4; }
+.frame figcaption span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.frame figcaption span:first-child { flex: none; color: var(--muted); }
 .mark { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
 .mark input:not(:checked) { border-color: #fff; background-color: rgb(20 20 20 / .5); }
 .problem { position: fixed; z-index: 3; inset: auto 16px 16px; max-width: 480px; margin-inline: auto; padding: 16px; background: #96302a; color: #fff; text-align: center; }
@@ -279,6 +282,7 @@ input[type=checkbox]:indeterminate { background-image: linear-gradient(var(--tit
   .folder-head .print { order: 1; }
   .folder .actions > * { flex: none; }
   .chosen { width: auto; margin-left: auto; }
+  .frame figcaption { display: flex; gap: 4px; }
 }
 @media (min-width: 1000px) {
   .lobby h1 { margin: 24px 0; font-size: 72px; }

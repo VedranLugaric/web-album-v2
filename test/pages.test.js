@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import * as demo from '../docs/backend-demo.js';
 import config from '../docs/config.js';
-import { cleanName, dateText, fileSize, guestCount, photoCount, ratio, splitNames } from '../docs/text.js';
+import { cleanName, dateText, fileSize, guestCount, photoCount, ratio, signatures, signedBy, splitNames } from '../docs/text.js';
 import { entryName } from '../docs/zip.js';
 import { stamped } from '../stamp.js';
 
@@ -21,6 +21,13 @@ test('counts, names, dates and shapes', () => {
   assert.equal(dateText('2026-09-12'), '12. rujna 2026.');
   assert.equal(dateText(null), '');
   assert.deepEqual(['a_1200x800', 'a_100x900', 'a_900x100', 'a_0x0'].map(ratio), [1.5, 0.5, 2, 1]);
+});
+
+test('photos are listed by the name of who added them, also from two phones', () => {
+  const album = { photos: [5, 1, 4, 2, 3, 0].map((guest, id) => ({ id, guest })), guests: { 0: '', 1: 'Šime', 2: 'Čedo', 3: 'Dora', 4: 'Šime', 5: 'Ana' } };
+  assert.deepEqual([...signatures(album)], [['Ana', 1], ['Čedo', 1], ['Dora', 1], ['Šime', 2]]);
+  assert.deepEqual(signedBy(album, 'Šime').map((p) => p.id), [1, 2]);
+  assert.equal(signedBy(album, '').length, 6);
 });
 
 test('guest names keep letters and emoji but nothing invisible, and cannot leave the ZIP folder', () => {

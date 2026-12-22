@@ -1,9 +1,9 @@
-import backend from './backend.js?v=6eae3f15';
-import { drawCard, drawQr } from './card.js?v=6eae3f15';
-import { $, couple, make, tile } from './dom.js?v=6eae3f15';
-import { newPhoto, sendPhoto } from './photo.js?v=6eae3f15';
-import { dateText, fileSize, guestCount, photoCount } from './text.js?v=6eae3f15';
-import { makeViewer } from './viewer.js?v=6eae3f15';
+import backend from './backend.js?v=b3643453';
+import { drawCard, drawQr } from './card.js?v=b3643453';
+import { $, couple, fillGuests, make, tile } from './dom.js?v=b3643453';
+import { newPhoto, sendPhoto } from './photo.js?v=b3643453';
+import { dateText, fileSize, guestCount, photoCount, signatures, signedBy } from './text.js?v=b3643453';
+import { makeViewer } from './viewer.js?v=b3643453';
 
 const wide = matchMedia('(min-width: 1000px)'); // the list and the opened album are then side by side
 let albums = []; // newest first
@@ -97,7 +97,7 @@ async function load() {
 const chosen = new Set();
 const cells = new Map();
 const src = (id, size) => backend.photoUrl(folder.id, id, size);
-const visible = () => folder.photos.filter((p) => !$('by').value || String(p.guest) === $('by').value);
+const visible = () => signedBy(folder, $('by').value);
 
 async function openFolder() {
   const album = albums.find((a) => a.id === location.hash.slice(1)) ?? (wide.matches ? albums[0] : null);
@@ -106,7 +106,7 @@ async function openFolder() {
   if (album?.id !== folder?.id) {
     chosen.clear();
     cells.clear();
-    $('by').value = '';
+    $('by').replaceChildren();
     $('contact').replaceChildren();
     scrollTo(0, 0);
   }
@@ -150,18 +150,13 @@ function renderFolder() {
   $('folder-count').textContent = '';
   if (!guests) return;
   $('folder-count').textContent = [
-    photos.length ? `${photoCount(photos.length)}, ${guestCount(Object.keys(guests).length)}.` : 'Još nema slika.',
+    photos.length ? `${photoCount(photos.length)}, ${guestCount(signatures(folder).size)}.` : 'Još nema slika.',
     open ? !photos.length && 'Gosti ih dodaju čim skeniraju QR kod.' : 'Dodavanje slika je zatvoreno.',
   ].filter(Boolean).join(' ');
 
   const known = new Set(photos.map((p) => p.id));
   for (const id of chosen) if (!known.has(id)) chosen.delete(id);
-  const by = $('by').value;
-  const count = (guest) => photos.filter((p) => String(p.guest) === guest).length;
-  $('by').replaceChildren(new Option(`Svi gosti (${photos.length})`, ''), ...Object.entries(guests)
-    .sort(([, a], [, b]) => a.localeCompare(b, 'hr'))
-    .map(([guest, called]) => new Option(`${called} (${count(guest)})`, guest)));
-  $('by').value = guests[by] ? by : '';
+  fillGuests($('by'), folder);
   renderPhotos();
 }
 
@@ -174,10 +169,11 @@ function cell({ id, guest }) {
   const el = cells.get(id);
   const [picture, mark, caption] = el.children;
   const name = folder.guests[guest];
-  if (caption.textContent !== name) {
-    caption.textContent = caption.title = name;
-    picture.firstChild.alt = `Otvori sliku, foto ${name}`;
-    mark.firstChild.setAttribute('aria-label', `Odaberi sliku, foto ${name}`);
+  if (caption.title !== name) {
+    caption.title = name;
+    caption.replaceChildren(make('span', { textContent: 'Foto by' }), ' ', make('span', { textContent: name }));
+    picture.firstChild.alt = `Otvori sliku, foto by ${name}`;
+    mark.firstChild.setAttribute('aria-label', `Odaberi sliku, foto by ${name}`);
   }
   return el;
 }

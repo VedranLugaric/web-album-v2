@@ -26,6 +26,15 @@ export function ratio(id) {
   return Math.min(2, Math.max(0.5, w / h || 1));
 }
 
+// Who added the photos, by the alphabet: name -> how many. A guest may have used two phones, so the name decides.
+export function signatures({ photos, guests }) {
+  const counts = new Map();
+  for (const { guest } of photos) counts.set(guests[guest], (counts.get(guests[guest]) ?? 0) + 1);
+  counts.delete(''); // the visitor's own photos in the sample album
+  return new Map([...counts].sort(([a], [b]) => a.localeCompare(b, 'hr')));
+}
+export const signedBy = ({ photos, guests }, name) => photos.filter((p) => !name || guests[p.guest] === name);
+
 // A guest's name as it is stored: no invisible characters that could pass for someone else's name, single spaces.
 export const cleanName = (text) =>
   String(text ?? '').normalize('NFC').replace(/(?!\u200d)[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim();

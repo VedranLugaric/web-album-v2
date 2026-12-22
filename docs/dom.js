@@ -1,5 +1,5 @@
 // Small helpers shared by both pages.
-import { splitNames } from './text.js?v=6eae3f15';
+import { signatures, splitNames } from './text.js?v=b3643453';
 
 // Inside someone else's page the organizer could be tricked into clicking, so the page stays blank there.
 // GitHub Pages cannot send the header that forbids framing.
@@ -29,4 +29,15 @@ export function tile(src, onclick) {
   const img = make('img', { loading: 'lazy', decoding: 'async', onload: () => img.classList.add('loaded') });
   img.src = src;
   return make('button', { type: 'button', className: 'tile', onclick }, img);
+}
+
+// The list for choosing whose photos are shown. While it may be open it stays as it is,
+// because a phone answers with a position in it.
+export function fillGuests(select, album) {
+  const names = signatures(album);
+  const { value } = select;
+  if (select.length && document.activeElement === select && (!value || names.has(value))) return;
+  select.replaceChildren(new Option(`Svi gosti (${album.photos.length})`, ''),
+    ...[...names].map(([name, count]) => new Option(`${name} (${count})`, name)));
+  select.value = names.has(value) ? value : '';
 }
