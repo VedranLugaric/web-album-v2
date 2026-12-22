@@ -1,9 +1,9 @@
 // Usage: npm run loadtest -- [guests] [photos per guest] [MB per photo]
-import { jpeg, newId, start } from './helper.js';
+import { device, jpeg, newId, start } from './helper.js';
 
 const [guests = 150, perGuest = 3, mb = 4] = process.argv.slice(2).map(Number);
 const s = await start(3902);
-const times = { list: [], upload: [], image: [] };
+const times = { list: [], small: [], image: [], upload: [] };
 let errors = 0;
 const [thumb, view, original] = [jpeg(40_000), jpeg(500_000), jpeg(mb * 1024 * 1024)];
 
@@ -19,10 +19,16 @@ async function timed(kind, url, options) {
   times[kind].push(performance.now() - t);
 }
 
-async function guest() {
+const post = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+async function guest(_, n) {
+  const me = device(`Gost ${n}`);
   await timed('list', s.page);
+  await timed('small', `${s.album}/guests`, post(me));
   for (let i = 0; i < perGuest; i++) {
-    const url = `${s.album}/photos/${newId()}`;
+    const id = newId();
+    const url = `${s.album}/photos/${id}`;
+    await timed('small', `${s.album}/photos`, post({ id, secret: me.secret }));
     await timed('image', `${url}/thumb`, { method: 'PUT', body: thumb });
     await timed('image', `${url}/view`, { method: 'PUT', body: view });
     await timed('upload', `${url}/original`, { method: 'PUT', body: original });

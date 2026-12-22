@@ -1,14 +1,16 @@
 // Prepares a photo on the phone and sends it. Used by guests and for the couple's cover photo.
 
 // randomUUID is missing on plain http, which is how the app is tried out on a home network.
-const newKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-export const newPhoto = (file) => ({ key: newKey(), file });
+export const randomKey = (bytes) =>
+  [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+export const newPhoto = (file) => ({ key: randomKey(16), file });
 
 const fit = (img, max) => {
   const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
   return [img.naturalWidth, img.naturalHeight].map((side) => Math.max(1, Math.round(side * scale)));
 };
 
+// Drawing the photo again also leaves out what the phone hides in the file, such as the place it was taken.
 async function toJpeg(img, max, quality) {
   const canvas = document.createElement('canvas');
   [canvas.width, canvas.height] = fit(img, max);
@@ -42,10 +44,10 @@ async function prepare({ key, file }) {
   }
 }
 
-async function put(backend, album, id, size, body) {
+export async function retry(work) {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await backend.upload(album, id, size, body);
+      return await work();
     } catch (err) {
       if (!err.status) err.message = 'Veza je prekinuta.';
       err.permanent = [413, 415].includes(err.status);
@@ -56,8 +58,10 @@ async function put(backend, album, id, size, body) {
   }
 }
 
-export async function sendPhoto(backend, album, photo) {
+// Without a secret it is the couple's own cover photo, which only the organizer may add.
+export async function sendPhoto(backend, album, photo, secret = null) {
   const { id, ...versions } = await prepare(photo);
-  for (const size of backend.sizes) await put(backend, album, id, size, versions[size]); // the last one publishes the photo
+  await retry(() => backend.addPhoto(album, id, secret));
+  for (const size of backend.sizes) await retry(() => backend.upload(album, id, size, versions[size])); // the last one publishes it
   return id;
 }

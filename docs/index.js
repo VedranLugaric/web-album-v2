@@ -1,26 +1,263 @@
 import backend from './backend.js';
 import { drawCard, drawQr } from './card.js';
+import { $, couple, make, tile } from './dom.js';
 import { newPhoto, sendPhoto } from './photo.js';
-import { dateText, plural } from './text.js';
+import { dateText, fileSize, guestCount, photoCount } from './text.js';
+import { makeViewer } from './viewer.js';
 
-const $ = (id) => document.getElementById(id);
-const make = (tag, props, ...children) => {
-  const el = Object.assign(document.createElement(tag), props);
-  el.append(...children);
-  return el;
-};
-const button = (textContent, onclick) => make('button', { type: 'button', textContent, onclick });
+const wide = matchMedia('(min-width: 1000px)'); // the list and the opened album are then side by side
+let albums = []; // newest first
+let folder = null; // the opened one, with its photos and guests
+
 const explain = (err) => (err.status ? err.message : 'Nema veze sa serverom.');
+function report(err) {
+  if ([401, 403].includes(err.status)) showLobby(); // signed out in the meantime
+  $('problem').textContent = explain(err);
+}
+// Runs the organizer's action and shows what went wrong.
+async function run(el, work) {
+  $('problem').textContent = '';
+  el.disabled = true;
+  try {
+    await work();
+  } catch (err) {
+    report(err);
+  }
+  el.disabled = false;
+}
+const onClick = (id, work) => { $(id).onclick = () => run($(id), work); };
+
+// --- Sign-in ---
+
+function showLobby() {
+  $('loading').hidden = $('desk').hidden = true;
+  $('lobby').hidden = false;
+  folder = null;
+}
+$('email-field').hidden = !backend.loginNeedsEmail;
+$('email').required = backend.loginNeedsEmail;
+
+let secondStep = false;
+function askCode(yes) {
+  secondStep = yes;
+  $('first-step').hidden = yes;
+  $('second-step').hidden = !yes;
+  $('password').required = !yes;
+  $('code').required = yes;
+  if (yes) $('code').focus();
+}
+$('login').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('login-error').textContent = $('problem').textContent = '';
+  try {
+    if (secondStep) await backend.confirmLogin($('code').value);
+    else if (!await backend.login($('email').value, $('password').value)) return askCode(true);
+    $('login').reset();
+    askCode(false);
+    await load();
+  } catch (err) {
+    $('login-error').textContent = explain(err);
+    $('code').value = '';
+  }
+});
+onClick('logout', async () => {
+  await backend.logout();
+  location.replace('./'); // starts clean, nothing of the albums stays in memory
+});
+
+// --- List of albums ---
+
+const cover = (album, size) => (album.cover ? backend.photoUrl(album.id, album.cover, size) : 'img/cover.jpg');
+
+function row(album) {
+  const link = make('a', { className: 'wedding', href: `#${album.id}` },
+    make('img', { alt: '', loading: 'lazy', src: cover(album, 'thumb') }),
+    make('span', { className: 'names', textContent: album.name }),
+    make('span', { className: 'soft', textContent: dateText(album.date) }),
+    make('span', { className: 'soft', textContent: album.count ? photoCount(album.count) : 'Još nema slika' }));
+  if (album.id === folder?.id) link.setAttribute('aria-current', 'page');
+  return link;
+}
+
+const renderList = () => $('albums').replaceChildren(...(albums.length ? albums.map(row)
+  : [make('p', { className: 'soft', textContent: 'Još nema albuma. Prvi možete napraviti odmah.' })]));
+
+async function load() {
+  const { used, limit, albums: list } = await backend.listAlbums();
+  albums = list;
+  $('loading').hidden = $('lobby').hidden = true;
+  $('desk').hidden = false;
+  $('used').textContent = `Zauzeto ${fileSize(used)} od ${fileSize(limit)}.`;
+  Object.assign($('used-bar'), { max: limit, value: used });
+  await openFolder();
+}
+
+// --- The opened album ---
+
+const chosen = new Set();
+const cells = new Map();
+const src = (id, size) => backend.photoUrl(folder.id, id, size);
+const visible = () => folder.photos.filter((p) => !$('by').value || String(p.guest) === $('by').value);
+
+async function openFolder() {
+  const album = albums.find((a) => a.id === location.hash.slice(1)) ?? (wide.matches ? albums[0] : null);
+  $('desk').classList.toggle('opened', Boolean(album));
+  $('folder').hidden = !album;
+  if (album?.id !== folder?.id) {
+    chosen.clear();
+    cells.clear();
+    $('by').value = '';
+    $('contact').replaceChildren();
+    scrollTo(0, 0);
+  }
+  const { photos = [], guests = null } = album && album.id === folder?.id ? folder : {}; // no guests: not loaded yet
+  folder = album ? { ...album, photos, guests } : null;
+  renderList();
+  if (!album) return;
+  renderFolder();
+  await refresh();
+}
+const reopen = () => { if (!$('desk').hidden) openFolder().catch(report); };
+addEventListener('hashchange', reopen);
+wide.addEventListener('change', reopen);
+
+async function refresh() {
+  const { id } = folder;
+  const album = await backend.getAlbum(id);
+  if (folder?.id !== id) return; // another one has been opened in the meantime
+  if (!album) return load();
+  if (!album.admin) return showLobby();
+  folder = { ...folder, ...album };
+  const listed = albums.find((a) => a.id === id);
+  if (listed.count !== folder.photos.length) {
+    listed.count = folder.photos.length;
+    renderList();
+  }
+  renderFolder();
+}
+setInterval(() => {
+  if (folder && !document.hidden && !document.querySelector('dialog[open]')) refresh().catch(() => {});
+}, 20_000);
+
+function renderFolder() {
+  const { id, name, subtitle, date, open, photos, guests } = folder;
+  $('folder-date').textContent = dateText(date);
+  $('folder-name').replaceChildren(...couple(name));
+  $('folder-subtitle').textContent = subtitle;
+  if ($('folder-cover').getAttribute('src') !== cover(folder, 'view')) $('folder-cover').src = cover(folder, 'view');
+  $('open').href = `album.html#${id}`;
+  $('save-all').hidden = $('tools').hidden = !photos.length;
+  $('folder-count').textContent = '';
+  if (!guests) return;
+  $('folder-count').textContent = [
+    photos.length ? `${photoCount(photos.length)}, ${guestCount(Object.keys(guests).length)}.` : 'Još nema slika.',
+    open ? !photos.length && 'Gosti ih dodaju čim skeniraju QR kod.' : 'Dodavanje slika je zatvoreno.',
+  ].filter(Boolean).join(' ');
+
+  const known = new Set(photos.map((p) => p.id));
+  for (const id of chosen) if (!known.has(id)) chosen.delete(id);
+  const by = $('by').value;
+  const count = (guest) => photos.filter((p) => String(p.guest) === guest).length;
+  $('by').replaceChildren(new Option(`Svi gosti (${photos.length})`, ''), ...Object.entries(guests)
+    .sort(([, a], [, b]) => a.localeCompare(b, 'hr'))
+    .map(([guest, called]) => new Option(`${called} (${count(guest)})`, guest)));
+  $('by').value = guests[by] ? by : '';
+  renderPhotos();
+}
+
+function cell({ id, guest }) {
+  if (!cells.has(id)) {
+    const box = make('input', { type: 'checkbox', onchange: () => { chosen[box.checked ? 'add' : 'delete'](id); renderTools(); } });
+    cells.set(id, make('figure', { className: 'frame' }, tile(src(id, 'thumb'), () => viewer.open(id)),
+      make('label', { className: 'mark' }, box), make('figcaption')));
+  }
+  const el = cells.get(id);
+  const [picture, mark, caption] = el.children;
+  const name = folder.guests[guest];
+  if (caption.textContent !== name) {
+    caption.textContent = caption.title = name;
+    picture.firstChild.alt = `Otvori sliku, foto ${name}`;
+    mark.firstChild.setAttribute('aria-label', `Odaberi sliku, foto ${name}`);
+  }
+  return el;
+}
+
+// Only new and removed photos touch the page, so a refresh does not disturb the one being looked at.
+function renderPhotos() {
+  const shown = visible();
+  const next = shown.map(cell);
+  const wanted = new Set(next);
+  for (const el of [...$('contact').children]) if (!wanted.has(el)) el.remove();
+  next.forEach((el, i) => { if ($('contact').children[i] !== el) $('contact').insertBefore(el, $('contact').children[i] ?? null); });
+  viewer.update({ photos: shown, guests: folder.guests, admin: true });
+  renderTools();
+}
+
+function renderTools() {
+  const shown = visible();
+  for (const { id } of shown) cells.get(id).children[1].firstChild.checked = chosen.has(id);
+  $('chosen').hidden = !chosen.size;
+  $('chosen-count').textContent = chosen.size ? `Odabrano: ${photoCount(chosen.size)}` : 'Odaberi sve';
+  $('cover-chosen').hidden = chosen.size !== 1;
+  $('all').checked = chosen.size > 0 && chosen.size === shown.length;
+  $('all').indeterminate = chosen.size > 0 && chosen.size < shown.length;
+}
+$('by').onchange = () => { chosen.clear(); renderPhotos(); }; // never act on photos that are not in sight
+$('all').onchange = () => {
+  chosen.clear();
+  if ($('all').checked) for (const { id } of visible()) chosen.add(id);
+  renderTools();
+};
+
+async function remove(ids) {
+  if (!confirm(`Trajno obrisati odabrano (${photoCount(ids.length)})? To se ne može vratiti.`)) return false;
+  await backend.deletePhotos(folder.id, ids);
+  await load();
+}
+async function useAsCover(id) {
+  await backend.setCover(folder.id, id);
+  await load();
+}
+const fromViewer = (work) => async (id) => {
+  try {
+    return await work(id);
+  } catch (err) {
+    report(err);
+  }
+};
+const viewer = makeViewer({
+  url: src,
+  saveUrl: (id, name) => backend.downloadUrl(folder.id, id, name),
+  tools: { Naslovna: fromViewer(useAsCover), Obriši: fromViewer((id) => remove([id])) },
+});
+onClick('remove-chosen', () => remove([...chosen]));
+onClick('cover-chosen', async () => {
+  await useAsCover([...chosen][0]);
+  chosen.clear();
+  renderTools();
+});
+
+const saving = (id, pick) => onClick(id, async () => {
+  const label = $(id).textContent;
+  try {
+    await backend.download(folder.id, folder.name, pick(), (text) => { $(id).textContent = `Preuzimam ${text}`; });
+  } finally {
+    $(id).textContent = label;
+  }
+});
+saving('save-all', () => ({ ...folder, all: true }));
+saving('save-chosen', () => ({ ...folder, photos: folder.photos.filter((p) => chosen.has(p.id)) }));
 
 // --- Table card ---
 
-function qrCanvas(text) {
-  const canvas = make('canvas', { width: 1200, height: 1200 });
+function qrCanvas(text, canvas = make('canvas'), size = 1200) {
+  canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, 1200, 1200);
+  ctx.fillRect(0, 0, size, size);
   ctx.fillStyle = '#000';
-  drawQr(ctx, text, 130, 130, 940); // the white margin is part of the code
+  const margin = Math.round(size * 0.11); // the white margin is part of the code
+  drawQr(ctx, text, margin, margin, size - 2 * margin);
   return canvas;
 }
 
@@ -32,14 +269,15 @@ function download(canvas, filename) {
   });
 }
 
-function showCard({ id, name, date, url = new URL(`album.html#${id}`, location.href).href }) {
+$('show-card').onclick = () => {
+  const { name, date, url = $('open').href } = folder;
   drawCard($('card-preview'), { name, date, url, scale: 0.5 });
   $('card-preview').setAttribute('aria-label', `Kartica za stol, ${name}`);
   Object.assign($('card-link'), { href: url, textContent: url });
   $('card-print').onclick = async () => download(await drawCard(make('canvas'), { name, date, url }), `Kartica ${name}.png`);
   $('card-qr').onclick = () => download(qrCanvas(url), `QR ${name}.png`);
   $('card').showModal();
-}
+};
 $('card-close').onclick = () => $('card').close();
 
 // --- New album and changes to an existing one ---
@@ -53,10 +291,13 @@ function edit(album) {
   $('subtitle').value = album.subtitle ?? '';
   $('photo').value = '';
   $('photo-name').textContent = album.cover ? 'Zamijeni fotografiju' : 'Odaberi fotografiju';
+  $('guests-add').checked = album.open ?? true;
   $('editor-error').textContent = '';
+  $('remove-album').hidden = !album.id;
   $('editor').showModal();
 }
 $('new').onclick = () => edit({});
+$('edit').onclick = () => edit(folder);
 $('editor-close').onclick = () => $('editor').close();
 $('photo').onchange = () => { $('photo-name').textContent = $('photo').files[0]?.name ?? 'Odaberi fotografiju'; };
 
@@ -67,12 +308,14 @@ $('details').addEventListener('submit', async (e) => {
   $('editor-error').textContent = '';
   try {
     const id = await backend.saveAlbum({
-      id: editing.id, name: $('names').value, date: $('date').value, subtitle: $('subtitle').value,
+      id: editing.id, name: $('names').value, date: $('date').value, subtitle: $('subtitle').value, open: $('guests-add').checked,
     });
+    const added = !editing.id;
     editing = { ...editing, id }; // if the photo fails, trying again must not make a second album
     const [file] = $('photo').files;
     if (file) await backend.setCover(id, await sendPhoto(backend, id, newPhoto(file)));
     $('editor').close();
+    if (added) history.pushState(null, '', `#${id}`);
     await load();
   } catch (err) {
     $('editor-error').textContent = explain(err);
@@ -81,66 +324,69 @@ $('details').addEventListener('submit', async (e) => {
   $('save').textContent = 'Spremi';
 });
 
-// --- Albums ---
-
-function wedding(album) {
-  const { id, name, subtitle, date, cover, count } = album;
-  const page = `album.html#${id}`;
-  const photo = make('img', { alt: '', loading: 'lazy', src: cover ? backend.photoUrl(id, cover, 'view') : 'img/cover.jpg' });
-  const actions = make('div', { className: 'actions' }, button('Kartica i QR kod', () => showCard(album)));
-  if (count) {
-    const label = 'Preuzmi slike';
-    const all = button(label, async () => {
-      all.disabled = true;
-      $('error').textContent = '';
-      try {
-        await backend.downloadAll(id, name, (text) => (all.textContent = `Preuzimam ${text}`));
-      } catch (err) {
-        $('error').textContent = explain(err);
-        scrollTo(0, 0);
-      }
-      all.disabled = false;
-      all.textContent = label;
-    });
-    actions.append(all);
-  }
-  actions.append(button('Uredi', () => edit(album)));
-  return make('article', { className: 'wedding' },
-    make('a', { className: 'photo', href: page, tabIndex: -1, ariaHidden: 'true' }, photo),
-    make('p', { className: 'meta' },
-      make('span', { textContent: dateText(date, 'short') || 'Vjenčanje' }),
-      make('span', { textContent: count ? plural(count) : 'Još nema slika' })),
-    make('h2', { textContent: name }),
-    ...(subtitle ? [make('p', { textContent: subtitle })] : []),
-    make('a', { className: 'button underlined', href: page, textContent: 'Otvori album' }),
-    actions);
-}
-
-async function load() {
+$('remove-album').onclick = async () => {
+  const { id, name } = editing;
+  const count = albums.find((a) => a.id === id)?.count ?? 0;
+  if (!confirm(`Trajno obrisati album „${name}” i sve u njemu (${photoCount(count)})? To se ne može vratiti.`)) return;
+  $('remove-album').disabled = true;
   try {
-    const albums = await backend.listAlbums();
-    $('login').hidden = true;
-    $('new').hidden = $('weddings').hidden = false;
-    $('welcome').textContent = 'Svako vjenčanje ima svoj album i svoj QR kod za goste.';
-    $('weddings').replaceChildren(...(albums.length ? albums.map(wedding)
-      : [make('p', { className: 'nothing', textContent: 'Još nema albuma. Prvi možete napraviti odmah.' })]));
-  } catch (err) {
-    if (err.status === 401) $('login').hidden = false;
-    else $('error').textContent = explain(err);
-  }
-}
-
-$('login').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  $('error').textContent = '';
-  try {
-    await backend.login($('email').value, $('password').value);
-    e.target.reset();
+    await backend.deleteAlbum(id);
+    $('editor').close();
+    history.replaceState(null, '', './');
     await load();
   } catch (err) {
-    $('error').textContent = explain(err);
+    $('editor-error').textContent = explain(err);
   }
+  $('remove-album').disabled = false;
+};
+
+// --- Two-step sign-in: the password and a code from an app on the phone ---
+
+$('security').hidden = !backend.twoStep;
+let factor = null; // the one switched on
+let started = null; // the one being set up
+
+async function showTwoStep() {
+  factor = await backend.twoStep.current();
+  started = factor ? null : await backend.twoStep.start();
+  $('two-step-setup').hidden = Boolean(factor);
+  $('two-step-code').required = !factor;
+  $('two-step-code').value = $('two-step-error').textContent = '';
+  $('two-step-save').textContent = factor ? 'Isključi' : 'Uključi';
+  $('two-step-text').textContent = factor
+    ? 'Uključena je. Uz lozinku se pri prijavi upisuje i kod iz aplikacije na mobitelu.'
+    : 'Sama lozinka tada nije dovoljna za prijavu. Aplikacijom za kodove, kao što je Google Authenticator, skenirajte ovaj kod.';
+  if (!started) return;
+  qrCanvas(started.uri, $('two-step-qr'), 600);
+  $('two-step-key').textContent = started.secret;
+}
+onClick('security', async () => {
+  await showTwoStep();
+  $('two-step').showModal();
 });
-$('email-field').hidden = !backend.loginNeedsEmail;
-$('email').required = backend.loginNeedsEmail;
-load();
+$('two-step-close').onclick = () => $('two-step').close();
+$('two-step').addEventListener('close', () => {
+  if (started) backend.twoStep.stop(started.id).catch(() => {}); // an unfinished one is of no use later
+  started = null;
+});
+$('two-step-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (factor && !confirm('Isključiti prijavu u dva koraka? Za prijavu će tada biti dovoljna lozinka.')) return;
+  $('two-step-save').disabled = true;
+  $('two-step-error').textContent = '';
+  try {
+    if (factor) await backend.twoStep.stop(factor);
+    else await backend.twoStep.finish(started.id, $('two-step-code').value);
+    started = null;
+    if (factor) $('two-step').close();
+    else await showTwoStep();
+  } catch (err) {
+    $('two-step-error').textContent = explain(err);
+  }
+  $('two-step-save').disabled = false;
+});
+
+load().catch((err) => {
+  showLobby();
+  if (err.status !== 401) $('login-error').textContent = explain(err);
+});

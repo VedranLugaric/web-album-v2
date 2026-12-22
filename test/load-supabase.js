@@ -1,6 +1,6 @@
 // Load test against the real project from docs/config.js. Uses about 60 MB of storage and 15 MB of traffic.
 // Usage: node test/load-supabase.js <album id> [guests] [photos per guest]
-import { newId, jpeg } from './helper.js';
+import { device, jpeg, newId } from './helper.js';
 import config from '../docs/config.js';
 
 const [album, guests = 100, perGuest = 1] = process.argv.slice(2);
@@ -10,7 +10,7 @@ if (!config.url || !album) throw new Error('Popunite docs/config.js i navedite I
 const api = await import('../docs/backend-supabase.js');
 
 const [thumb, view] = [jpeg(35_000), jpeg(550_000)];
-const times = { album: [], upload: [], image: [] };
+const times = { album: [], small: [], upload: [], image: [] };
 const errors = [];
 async function timed(kind, work) {
   const t = performance.now();
@@ -19,10 +19,13 @@ async function timed(kind, work) {
 }
 const before = (await api.getAlbum(album)).photos.length;
 const t = performance.now();
-await Promise.all(Array.from({ length: Number(guests) }, async () => {
+await Promise.all(Array.from({ length: Number(guests) }, async (_, n) => {
+  const me = device(`Gost ${n}`);
+  await timed('small', () => api.join(album, me));
   for (let i = 0; i < perGuest; i++) {
     const id = newId();
     await timed('album', () => api.getAlbum(album));
+    await timed('small', () => api.addPhoto(album, id, me.secret));
     await timed('upload', () => api.upload(album, id, 'thumb', thumb));
     await timed('upload', () => api.upload(album, id, 'view', view));
     await timed('image', async () => {

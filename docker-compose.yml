@@ -8,6 +8,11 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Postavite ADMIN_PASSWORD u .env}
     volumes:
       - ./data:/data
+    # The program can change nothing but the data folder, which may belong to any user.
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
   caddy: # HTTPS certificate is obtained automatically
     image: caddy:2-alpine
     restart: unless-stopped

@@ -1,8 +1,9 @@
 // Runs the browser's own backend-supabase.js against the fake Supabase.
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { newId, jpeg } from './helper.js';
-import { startFake, tokens } from './fake-supabase.js';
+import { CODE, startFake, tokens } from './fake-supabase.js';
 import config from '../docs/config.js';
 
 const store = new Map();
@@ -12,100 +13,218 @@ globalThis.localStorage = {
 
 describe('supabase', () => {
   let fake, api, album;
+  const device = (name) => ({ secret: crypto.randomBytes(32).toString('hex'), name });
+  const iva = device('Iva Marić');
   before(async () => {
     fake = await startFake();
     Object.assign(config, { url: fake.url, key: 'sb_publishable_test' });
     api = await import('../docs/backend-supabase.js');
-    await api.login('a@example.com', 'test-lozinka');
-    album = await api.saveAlbum({ name: '  Ana i Marko ', subtitle: ' Uz more ', date: '' });
+    await login();
+    album = await api.saveAlbum({ name: '  Ana i Marko ', subtitle: ' Uz more ', date: '', open: true });
+    await api.join(album, iva);
   });
   beforeEach(() => store.clear()); // every test starts as a guest
   after(() => fake.stop());
 
   const login = () => api.login('a@example.com', 'test-lozinka');
-  async function add() {
+  async function add(guest = iva, to = album) {
     const id = newId();
-    await api.upload(album, id, 'thumb', jpeg(1000));
-    await api.upload(album, id, 'view', jpeg(2000));
+    await api.addPhoto(to, id, guest?.secret ?? null);
+    await api.upload(to, id, 'thumb', jpeg(1000));
+    await api.upload(to, id, 'view', jpeg(2000));
     return id;
+  }
+  const ids = async (of = album) => (await api.getAlbum(of)).photos.map((p) => p.id);
+  // Who added the photo, as every visitor sees it.
+  async function by(id, of = album) {
+    const { photos, guests } = await api.getAlbum(of);
+    return guests[photos.find((p) => p.id === id).guest];
   }
   const raw = (path, token, options = {}) => fetch(fake.url + path, {
     ...options, headers: { ...(token && { Authorization: `Bearer ${token}` }) },
   });
 
-  test('guest uploads and sees photos newest first, incrementally', async () => {
+  test('guest adds photos and everyone sees them newest first, signed and incrementally', async () => {
     const a = await add();
-    assert.deepEqual(await api.getAlbum(album), {
-      name: 'Ana i Marko', subtitle: 'Uz more', date: null, cover: null, photos: [a], admin: false,
-    });
-    const b = await add();
-    assert.deepEqual((await api.getAlbum(album)).photos, [b, a]);
+    const { photos: [{ guest }], ...rest } = await api.getAlbum(album);
+    assert.deepEqual([rest.name, rest.subtitle, rest.date, rest.cover, rest.open, rest.admin, rest.guests],
+      ['Ana i Marko', 'Uz more', null, null, true, false, { [guest]: 'Iva Marić' }]);
+    const petar = device('Petar');
+    await api.join(album, petar);
+    const b = await add(petar);
+    assert.deepEqual(await ids(), [b, a]);
+    assert.deepEqual([await by(a), await by(b)], ['Iva Marić', 'Petar']);
     assert.equal((await fetch(api.photoUrl(album, a, 'view'))).status, 200);
   });
 
-  test('half-uploaded photo is not listed and a repeated upload is accepted once', async () => {
-    const count = (await api.getAlbum(album)).photos.length;
+  test('a new name appears on every photo from that device, and on no other', async () => {
+    await login();
+    const second = await api.saveAlbum({ name: 'Drugi album', subtitle: '', date: '', open: true });
+    const [ana, other] = [device('Ana'), device('Ana')];
+    for (const guest of [ana, other]) await api.join(album, guest);
+    await api.join(second, ana);
+    const [mine, theirs, elsewhere] = [await add(ana), await add(other), await add(ana, second)];
+    await api.join(album, { ...ana, name: ' Ana\u202e \u200b Horvat\n' });
+    assert.deepEqual([await by(mine), await by(elsewhere, second), await by(theirs)], ['Ana Horvat', 'Ana Horvat', 'Ana']);
+    for (const name of ['', 'A', ' \u200b ', 'x'.repeat(41)]) await assert.rejects(api.join(album, { ...ana, name }), { status: 400 });
+    await assert.rejects(api.join(album, { secret: 'kratko', name: 'Ana' }), { status: 400 });
+    assert.equal(await by(mine), 'Ana Horvat');
+    assert.ok(!JSON.stringify(await api.getAlbum(album)).includes(ana.secret));
+    assert.ok(!JSON.stringify((await fake.db.query('select * from album.guests')).rows).includes(ana.secret));
+  });
+
+  test('nothing is added without a name', async () => {
     const id = newId();
-    await api.upload(album, id, 'thumb', jpeg(1000));
-    assert.equal((await api.getAlbum(album)).photos.length, count);
-    await api.upload(album, id, 'thumb', jpeg(1000));
+    await assert.rejects(api.addPhoto(album, id, device('').secret), { message: 'Upišite ime pa pokušajte ponovno.' });
+    await assert.rejects(api.addPhoto(album, id, null), { status: 401 });
+    for (const size of ['thumb', 'view']) await assert.rejects(api.upload(album, id, size, jpeg(1000)), { status: 403 });
+  });
+
+  test('half-uploaded photo is not listed and a repeated upload is accepted once', async () => {
+    const count = (await ids()).length;
+    const id = newId();
+    for (let i = 0; i < 2; i++) {
+      await api.addPhoto(album, id, iva.secret);
+      await api.upload(album, id, 'thumb', jpeg(1000));
+      assert.equal((await ids()).length, count);
+    }
     await api.upload(album, id, 'view', jpeg(1000));
     await api.upload(album, id, 'view', jpeg(9999));
-    assert.equal((await api.getAlbum(album)).photos.length, count + 1);
+    assert.equal((await ids()).length, count + 1);
     assert.equal((await (await fetch(api.photoUrl(album, id, 'view'))).arrayBuffer()).byteLength, 1000);
   });
 
-  test('uploads outside an existing album are refused', async () => {
-    await assert.rejects(api.upload('0'.repeat(24), newId(), 'view', jpeg(1000)), { status: 403 });
-    await assert.rejects(api.upload(album, newId(), 'original', jpeg(1000)), { status: 403 });
-    await assert.rejects(api.upload(album, 'evil', 'view', jpeg(1000)), { status: 403 });
+  test('uploads outside the place prepared for the photo are refused', async () => {
+    const id = newId();
+    await api.addPhoto(album, id, iva.secret);
+    await assert.rejects(api.upload('0'.repeat(24), id, 'view', jpeg(1000)), { status: 403 });
+    await assert.rejects(api.upload(album, id, 'original', jpeg(1000)), { status: 403 });
+    await assert.rejects(api.addPhoto(album, 'evil', iva.secret), { status: 400 });
+    await assert.rejects(api.join('0'.repeat(24), iva), { message: 'Album ne postoji.' });
     assert.equal(await api.getAlbum('0'.repeat(24)), null);
   });
 
-  test('guests and strangers with an account cannot list, create or delete', async () => {
+  test('guests and strangers with an account reach neither the tables nor the organizer\'s functions', async () => {
     const id = await add();
     for (const token of [undefined, tokens.stranger]) {
-      for (const table of ['v2_albums', 'v2_admins']) assert.equal((await raw(`/rest/v1/${table}`, token)).status, 403);
-      for (const [fn, body] of [['v2_list_albums', {}], ['v2_set_cover', { p_album: album, p_photo: id }],
-        ['v2_save_album', { p_album: album, p_name: 'x', p_subtitle: '', p_date: null }]])
-        assert.equal((await raw(`/rest/v1/rpc/${fn}`, token, { method: 'POST', body: JSON.stringify(body) })).status, 403);
+      for (const [fn, body] of [['list', {}], ['sweep', {}], ['delete', { p_album: album }], ['set_cover', { p_album: album, p_photo: id }],
+        ['delete_photos', { p_album: album, p_photos: [id] }],
+        ['save', { p_album: album, p_name: 'x', p_subtitle: '', p_date: null, p_open: true }]])
+        assert.equal((await raw(`/rest/v1/rpc/album_${fn}`, token, { method: 'POST', body: JSON.stringify(body) })).status, 403, fn);
+      for (const sql of ['select * from album.albums', 'select * from album.guests', 'delete from album.photos', 'update album.guests set name = $$x$$',
+        'insert into album.admins select $$00000000-0000-0000-0000-000000000002$$::uuid', 'select album.key($$x$$)', 'select album.require_admin()'])
+        await assert.rejects(fake.as(token, (tx) => tx.query(sql)), { code: '42501' }, sql);
+      assert.deepEqual((await fake.as(token, (tx) => tx.query('select * from storage.objects'))).rows, []);
       const body = JSON.stringify({ prefixes: [`${album}/view/${id}.jpg`] });
-      assert.deepEqual(await (await raw('/storage/v1/object/photos-v2', token, { method: 'DELETE', body })).json(), []);
+      assert.deepEqual(await (await raw('/storage/v1/object/album-photos', token, { method: 'DELETE', body })).json(), []);
     }
-    assert.ok((await api.getAlbum(album)).photos.includes(id));
+    assert.ok((await ids()).includes(id));
     await assert.rejects(api.listAlbums(), { status: 401 });
     await assert.rejects(api.login('a@example.com', 'kriva'), { message: 'Pogrešan e-mail ili lozinka.' });
   });
 
-  test('organizer deletes a photo and guests stop seeing it', async () => {
-    const id = await add();
-    const seen = (await api.getAlbum(album)).photos.length;
+  test('organizer deletes photos and a whole album together with their files', async () => {
+    const [a, b, c] = [await add(), await add(), await add()];
     await login();
-    await api.deletePhoto(album, id);
-    const { photos } = await api.getAlbum(album);
-    assert.equal(photos.length, seen - 1);
-    assert.ok(!photos.includes(id));
-    assert.equal((await api.listAlbums())[0].count, photos.length);
+    await api.deletePhotos(album, [a, b]);
+    const left = await ids();
+    assert.ok(left.includes(c) && !left.includes(a) && !left.includes(b));
+    assert.equal(fake.files.has(`${album}/view/${a}.jpg`), false);
+    assert.equal(fake.files.has(`${album}/thumb/${b}.jpg`), false);
+    assert.equal((await api.listAlbums()).albums.find((x) => x.id === album).count, left.length);
+
+    const gone = await api.saveAlbum({ name: 'Za brisanje', subtitle: '', date: '', open: true });
+    await api.join(gone, iva);
+    await add(iva, gone);
+    await api.deleteAlbum(gone);
+    assert.equal(await api.getAlbum(gone), null);
+    assert.deepEqual([...fake.files.keys()].filter((name) => name.startsWith(gone)), []);
+    assert.ok((await ids()).includes(c));
   });
 
-  test('organizer changes the details and the cover', async () => {
+  test('organizer changes the details and the cover; the couple\'s own cover is not one of the photos', async () => {
     const id = await add();
     await login();
-    assert.equal(await api.saveAlbum({ id: album, name: 'Iva i Luka', subtitle: '', date: '2027-06-05' }), album);
+    assert.equal(await api.saveAlbum({ id: album, name: 'Iva i Luka', subtitle: '', date: '2027-06-05', open: true }), album);
     await api.setCover(album, id);
     const details = ({ name, subtitle, date, cover }) => ({ name, subtitle, date, cover });
+    const listed = async () => (await api.listAlbums()).albums.find((x) => x.id === album);
     const expected = { name: 'Iva i Luka', subtitle: '', date: '2027-06-05', cover: id };
     assert.deepEqual(details(await api.getAlbum(album)), expected);
-    assert.deepEqual((await api.listAlbums()).map(details), [expected]);
-    await api.deletePhoto(album, id);
+    assert.deepEqual(details(await listed()), expected);
+    await api.deletePhotos(album, [id]);
     assert.equal((await api.getAlbum(album)).cover, null);
-    assert.equal((await api.listAlbums())[0].cover, null);
+    assert.equal((await listed()).cover, null);
+
+    const before = await ids();
+    const own = await add(null);
+    await api.setCover(album, own);
+    assert.equal((await api.getAlbum(album)).cover, own);
+    assert.deepEqual(await ids(), before);
+    assert.equal((await listed()).count, before.length);
+  });
+
+  test('a closed album takes nothing more from guests', async () => {
+    const id = newId();
+    await api.addPhoto(album, id, iva.secret);
+    await login();
+    const { name, subtitle, date } = await api.getAlbum(album);
+    const save = (open) => api.saveAlbum({ id: album, name, subtitle, date, open });
+    await save(false);
+    assert.equal((await api.getAlbum(album)).open, false);
+    await assert.rejects(api.addPhoto(album, newId(), iva.secret), { message: 'Dodavanje slika u ovaj album je završeno.' });
+    await assert.rejects(api.upload(album, id, 'view', jpeg(1000)), { status: 403 });
+    const late = device('Kasni gost');
+    await api.join(album, late);
+    await assert.rejects(api.addPhoto(album, newId(), late.secret), { message: 'Dodavanje slika u ovaj album je završeno.' });
+    assert.equal((await fake.db.query("select 1 from album.guests where name = 'Kasni gost'")).rows.length, 0);
+    await api.join(album, { ...iva, name: 'Iva Horvat' }); // a name can still be changed
+    assert.ok(Object.values((await api.getAlbum(album)).guests).includes('Iva Horvat'));
+    await api.join(album, iva);
+    await add(null); // the organizer can still change the cover
+    await save(true);
+    await add();
   });
 
   test('uploads stop before the free storage is used up', async () => {
     await fake.db.exec(`insert into storage.objects (bucket_id, name, metadata) values ('any-bucket', 'big', '{"size": 950000000}')`);
-    await assert.rejects(add(), { status: 403 });
+    await assert.rejects(add(), { message: 'Album je pun ili zatvoren.' });
     await fake.db.exec(`delete from storage.objects where name = 'big'`);
     await add();
+  });
+
+  test('with two-step sign-in the password alone opens nothing', async () => {
+    assert.equal(await login(), true);
+    assert.equal(await api.twoStep.current(), null);
+    const { id, uri, secret } = await api.twoStep.start();
+    assert.ok(uri.includes(secret));
+    await assert.rejects(api.twoStep.finish(id, '000000'), { message: /Kod nije točan/ });
+    assert.equal((await raw('/rest/v1/rpc/album_list', tokens.admin, { method: 'POST', body: '{}' })).status, 200);
+    await api.twoStep.finish(id, CODE);
+    assert.equal(await api.twoStep.current(), id);
+    assert.ok((await api.listAlbums()).albums.length);
+
+    store.clear();
+    assert.equal(await login(), false);
+    await assert.rejects(api.listAlbums(), { status: 401 });
+    assert.equal((await raw('/rest/v1/rpc/album_list', tokens.admin, { method: 'POST', body: '{}' })).status, 403);
+    await assert.rejects(api.confirmLogin('000000'), { message: /Kod nije točan/ });
+    await api.confirmLogin(CODE);
+    assert.ok((await api.listAlbums()).albums.length);
+    await api.twoStep.stop(id);
+    assert.equal(await login(), true);
+  });
+
+  test('the organizer is signed out on request and after half a day without use', async () => {
+    await login();
+    assert.equal((await api.getAlbum(album)).admin, true);
+    const [key] = store.keys();
+    store.set(key, JSON.stringify({ ...JSON.parse(store.get(key)), used: Date.now() - 13 * 3600_000 }));
+    assert.equal((await api.getAlbum(album)).admin, false);
+    await assert.rejects(api.listAlbums(), { status: 401 });
+    await login();
+    await api.logout();
+    assert.equal(store.size, 0);
+    assert.equal((await api.getAlbum(album)).admin, false);
   });
 });

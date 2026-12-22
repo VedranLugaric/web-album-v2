@@ -2,6 +2,8 @@
 <html lang="hr">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data: https://ojgmoeymqvohijspwjns.supabase.co; connect-src 'self' https://ojgmoeymqvohijspwjns.supabase.co; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#141414">
   <title>Album s vjenčanja</title>
@@ -21,6 +23,7 @@
   <main>
   <header class="hero dark">
     <img class="backdrop" alt="" hidden>
+    <a id="back" class="button underlined back" hidden>Natrag</a>
     <p class="logo">Album<span>s vjenčanja</span></p>
     <p id="loading" class="loading">Učitavam album…</p>
     <div id="missing" class="missing" hidden>
@@ -33,7 +36,7 @@
         <p class="tag">Album gostiju</p>
         <h1 id="name"></h1>
         <p id="subtitle" class="subtitle"></p>
-        <p>Ovo je naš zajednički album. Dodajte trenutke koje ste uhvatili i pogledajte one koje su snimili drugi.</p>
+        <p>Ovo je naš zajednički album. <span id="invite"></span></p>
         <p id="date" class="date"></p>
         <p id="note" class="soft" hidden>Ovo je ogledni album. Slike koje dodate vidite samo vi.</p>
       </div>
@@ -61,22 +64,20 @@
     <progress id="progress" aria-label="Napredak slanja" hidden></progress>
     <div id="status" class="status" role="status" hidden></div>
     <input id="files" type="file" accept="image/*" multiple>
-    <label for="files" class="button primary">Dodaj slike</label>
+    <label id="add" for="files" class="button primary">Dodaj slike</label>
+    <p id="guest" class="guest" hidden><span id="guest-name"></span><button id="rename" type="button">Promijeni ime</button></p>
   </section>
-  <dialog id="viewer" class="viewer dark" aria-label="Pregled slike">
-    <img id="ambient" class="ambient" alt="">
-    <div class="viewer-bar">
-      <button id="close" type="button">Zatvori</button>
-      <button id="set-cover" type="button" hidden>Naslovna</button>
-      <button id="remove" type="button" hidden>Obriši</button>
-      <a id="save" class="button" download>Spremi</a>
-    </div>
-    <div id="stage" class="stage"><img id="photo" alt=""></div>
-    <div class="viewer-bar">
-      <button id="prev" type="button">Prethodna</button>
-      <span id="position"></span>
-      <button id="next" type="button">Sljedeća</button>
-    </div>
+
+  <dialog id="who" class="sheet dark" aria-labelledby="who-title">
+    <form id="who-form" class="panel">
+      <h2 id="who-title"></h2>
+      <p id="who-text"></p>
+      <label for="who-name">Ime i prezime</label>
+      <input id="who-name" type="text" maxlength="40" autocomplete="name" autocapitalize="words" enterkeyhint="done" required>
+      <p id="who-error" class="error" role="alert"></p>
+      <button id="who-save" class="primary"></button>
+    </form>
+    <button id="who-close" type="button" class="underlined">Odustani</button>
   </dialog>
 </body>
 </html>

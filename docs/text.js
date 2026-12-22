@@ -1,8 +1,10 @@
-// 1 slika, 2 slike, 5 slika, 21 slika
-export function plural(n) {
-  if ([2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100)) return `${n} slike`;
-  return `${n} slika`;
-}
+const form = new Intl.PluralRules('hr');
+const counter = (one, few, other) => (n) => `${n} ${{ one, few, other }[form.select(n)]}`;
+export const photoCount = counter('slika', 'slike', 'slika');
+export const guestCount = counter('gost', 'gosta', 'gostiju');
+
+export const fileSize = (bytes) =>
+  bytes < 1e9 ? `${Math.ceil(bytes / 1e6)} MB` : `${(bytes / 1e9).toLocaleString('hr', { maximumFractionDigits: 1 })} GB`;
 
 // "Ana i Marko" -> ["Ana", "i", "Marko"]; a title without a connector stays in one piece.
 export function splitNames(name) {
@@ -23,3 +25,10 @@ export function ratio(id) {
   const [, w, h] = /_(\d+)x(\d+)$/.exec(id);
   return Math.min(2, Math.max(0.5, w / h || 1));
 }
+
+// A guest's name as it is stored: no invisible characters that could pass for someone else's name, single spaces.
+export const cleanName = (text) =>
+  String(text ?? '').normalize('NFC').replace(/(?!\u200d)[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim();
+
+// The same name inside a ZIP, where it must not turn into a folder.
+export const fileName = (name) => name.replace(/[\\/:*?"<>|]/g, '').replace(/^\.+/, '').trim() || 'gost';

@@ -2,6 +2,8 @@
 <html lang="hr">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data: https://ojgmoeymqvohijspwjns.supabase.co; connect-src 'self' https://ojgmoeymqvohijspwjns.supabase.co; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#141414">
   <title>Album s vjenčanja</title>
@@ -14,27 +16,81 @@
 </head>
 <body>
   <main>
-  <header class="hero lobby dark">
+  <p id="loading" class="loading">Učitavam…</p>
+
+  <header id="lobby" class="hero lobby dark" hidden>
     <img class="backdrop" src="img/cover.jpg" alt="">
     <nav class="top">
       <a class="logo" href="./" aria-label="Album s vjenčanja">Album<span>s vjenčanja</span></a>
       <a class="button underlined" href="album.html#primjer">Ogledni album</a>
     </nav>
     <h1>Vjenčanja očima <em>gostiju</em>.</h1>
-    <p id="welcome">Gosti otvaraju album QR kodom sa stola. Ovdje se prijavljuje organizator.</p>
-    <p id="error" class="error" role="alert"></p>
-    <form id="login" class="panel" hidden>
-      <div id="email-field">
-        <label for="email">E-mail</label>
-        <input id="email" type="email" autocomplete="username">
+    <p>Gosti otvaraju album QR kodom sa stola. Ovdje se prijavljuje organizator.</p>
+    <p id="login-error" class="error" role="alert"></p>
+    <form id="login" class="panel">
+      <div id="first-step" class="fields">
+        <div id="email-field" class="fields">
+          <label for="email">E-mail</label>
+          <input id="email" type="email" autocomplete="username">
+        </div>
+        <label for="password">Lozinka</label>
+        <input id="password" type="password" autocomplete="current-password" required>
       </div>
-      <label for="password">Lozinka</label>
-      <input id="password" type="password" autocomplete="current-password" required>
+      <div id="second-step" class="fields" hidden>
+        <label for="code">Kod iz aplikacije na mobitelu</label>
+        <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" title="Šest znamenki">
+      </div>
       <button class="primary">Prijava</button>
     </form>
-    <button id="new" type="button" class="primary" hidden>Novi album</button>
   </header>
-  <div id="weddings" class="weddings" hidden></div>
+
+  <div id="desk" class="desk" hidden>
+    <aside class="side dark" aria-label="Albumi i postavke">
+      <div class="top">
+        <a class="logo" href="./" aria-label="Album s vjenčanja">Album<span>s vjenčanja</span></a>
+        <button id="logout" type="button" class="underlined">Odjava</button>
+      </div>
+      <h1>Vaša <em>vjenčanja</em>.</h1>
+      <button id="new" type="button" class="primary">Novi album</button>
+      <nav id="albums" class="albums" aria-label="Albumi"></nav>
+      <div class="side-end">
+        <p id="used" class="soft"></p>
+        <progress id="used-bar" aria-labelledby="used"></progress>
+        <button id="security" type="button">Prijava u dva koraka</button>
+        <a class="button" href="album.html#primjer">Ogledni album</a>
+      </div>
+    </aside>
+
+    <section id="folder" class="folder" aria-labelledby="folder-name">
+      <a class="button underlined back" href="#">Natrag</a>
+      <div class="folder-head">
+      <figure class="print"><img id="folder-cover" alt=""></figure>
+      <div class="folder-text">
+        <p id="folder-date" class="date"></p>
+        <h1 id="folder-name"></h1>
+        <p id="folder-subtitle" class="subtitle"></p>
+        <p id="folder-count"></p>
+        <div class="actions">
+          <a id="open" class="button primary">Otvori album</a>
+          <button id="show-card" type="button">Kartica i QR kod</button>
+          <button id="save-all" type="button">Preuzmi sve</button>
+          <button id="edit" type="button">Uredi</button>
+        </div>
+      </div>
+      </div>
+      <div id="tools" class="tools">
+        <select id="by" aria-label="Slike gosta"></select>
+        <label class="check"><input id="all" type="checkbox"><span id="chosen-count" aria-live="polite"></span></label>
+        <div id="chosen" class="chosen" hidden>
+          <button id="save-chosen" type="button">Preuzmi</button>
+          <button id="cover-chosen" type="button">Naslovna</button>
+          <button id="remove-chosen" type="button">Obriši</button>
+        </div>
+      </div>
+      <div id="contact" class="contact"></div>
+    </section>
+  </div>
+  <p id="problem" class="problem" role="alert"></p>
   </main>
 
   <dialog id="editor" class="sheet dark" aria-labelledby="editor-title">
@@ -49,10 +105,14 @@
       <label for="photo">Naslovna fotografija</label>
       <input id="photo" type="file" accept="image/*">
       <label id="photo-name" for="photo" class="button pick"></label>
+      <label class="check"><input id="guests-add" type="checkbox">Gosti mogu dodavati slike</label>
       <p id="editor-error" class="error" role="alert"></p>
       <button id="save" class="primary">Spremi</button>
     </form>
-    <button id="editor-close" type="button" class="underlined">Odustani</button>
+    <div class="actions">
+      <button id="editor-close" type="button">Odustani</button>
+      <button id="remove-album" type="button" class="error">Obriši album</button>
+    </div>
   </dialog>
 
   <dialog id="card" class="sheet dark" aria-label="Kartica za stol">
@@ -63,6 +123,22 @@
       <button id="card-qr" type="button">Samo QR kod</button>
       <button id="card-close" type="button">Zatvori</button>
     </div>
+  </dialog>
+
+  <dialog id="two-step" class="sheet dark" aria-labelledby="two-step-title">
+    <form id="two-step-form" class="panel">
+      <h2 id="two-step-title">Prijava u <em>dva</em> koraka.</h2>
+      <p id="two-step-text"></p>
+      <div id="two-step-setup" class="fields">
+        <canvas id="two-step-qr" class="qr" role="img" aria-label="QR kod za aplikaciju"></canvas>
+        <p class="soft">Bez kamere upišite ključ: <span id="two-step-key" class="key"></span></p>
+        <label for="two-step-code">Kod iz aplikacije</label>
+        <input id="two-step-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" title="Šest znamenki">
+      </div>
+      <p id="two-step-error" class="error" role="alert"></p>
+      <button id="two-step-save" class="primary"></button>
+    </form>
+    <button id="two-step-close" type="button" class="underlined">Zatvori</button>
   </dialog>
 </body>
 </html>

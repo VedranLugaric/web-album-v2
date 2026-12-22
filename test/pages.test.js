@@ -2,14 +2,18 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import * as demo from '../docs/backend-demo.js';
-import { dateText, plural, ratio, splitNames } from '../docs/text.js';
+import config from '../docs/config.js';
+import { cleanName, dateText, fileSize, guestCount, photoCount, ratio, splitNames } from '../docs/text.js';
+import { entryName } from '../docs/zip.js';
 
 const docs = new URL('../docs/', import.meta.url);
 const read = (file) => fs.readFileSync(new URL(file, docs), 'utf8');
 
-test('photo counts, names, dates and shapes', () => {
-  assert.deepEqual([1, 2, 5, 11, 12, 21, 23, 112].map(plural),
+test('counts, names, dates and shapes', () => {
+  assert.deepEqual([1, 2, 5, 11, 12, 21, 23, 112].map(photoCount),
     ['1 slika', '2 slike', '5 slika', '11 slika', '12 slika', '21 slika', '23 slike', '112 slika']);
+  assert.deepEqual([1, 3, 5, 11, 21].map(guestCount), ['1 gost', '3 gosta', '5 gostiju', '11 gostiju', '21 gost']);
+  assert.deepEqual([0, 56_100_000, 950_000_000, 1_500_000_000].map(fileSize), ['0 MB', '57 MB', '950 MB', '1,5 GB']);
   assert.deepEqual(splitNames('Ana i Marko'), ['Ana', 'i', 'Marko']);
   assert.deepEqual(splitNames(' Ivana & Ivan Horvat '), ['Ivana', '&', 'Ivan Horvat']);
   assert.deepEqual(splitNames('Vjenčanje Horvat'), ['Vjenčanje Horvat']);
@@ -18,12 +22,33 @@ test('photo counts, names, dates and shapes', () => {
   assert.deepEqual(['a_1200x800', 'a_100x900', 'a_900x100', 'a_0x0'].map(ratio), [1.5, 0.5, 2, 1]);
 });
 
+test('guest names keep letters and emoji but nothing invisible, and cannot leave the ZIP folder', () => {
+  assert.deepEqual(['  Ana \u202e Horvat\u200b ', 'a\u0000b\tc', '👩‍🎨 Iva', 'c\u030care', null].map(cleanName),
+    ['Ana Horvat', 'a b c', '👩‍🎨 Iva', 'čare', '']);
+  assert.deepEqual(['Iva Marić', '../../x', 'a/b:c', '..', undefined].map((name, i) => entryName(i, name)),
+    ['0001 Iva Marić', '0002 x', '0003 abc', '0004 gost', '0005 gost']);
+});
+
+test('the pages allow only themselves and the configured database', () => {
+  for (const page of ['index.html', 'album.html']) {
+    const html = read(page);
+    const policy = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)[1];
+    assert.ok(policy.startsWith("default-src 'none'"));
+    assert.deepEqual([...new Set(policy.match(/https?:[^ ;]+/g))], [config.url], page);
+    assert.doesNotMatch(policy, /unsafe|\*/);
+    assert.doesNotMatch(html, / style=| on\w+=|<script(?! type="module" src=)/, page); // the policy would block these
+  }
+});
+
 test('every file the pages refer to exists', async () => {
   const refs = ['index.html', 'album.html', 'style.css'].flatMap((page) =>
     [...read(page).matchAll(/(?:src|srcset|href)="([^"]+)"|url\(([^)"]+)\)/g)].map((m) => m[1] ?? m[2]));
   let album;
   for (let i = 0; i < 12; i++) album = await demo.getAlbum();
-  for (const id of album.photos) refs.push(demo.photoUrl('primjer', id, 'thumb'), demo.photoUrl('primjer', id, 'view'));
+  for (const { id, guest } of album.photos) {
+    assert.ok(album.guests[guest]);
+    refs.push(demo.photoUrl('primjer', id, 'thumb'), demo.photoUrl('primjer', id, 'view'));
+  }
   assert.equal(album.photos.length, 12);
   const local = refs.filter((ref) => !/^(https?:|#|%23)/.test(ref)).map((ref) => ref.split('#')[0]);
   assert.deepEqual(local.filter((file) => !fs.existsSync(new URL(file, docs))), []);
