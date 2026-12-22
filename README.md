@@ -36,6 +36,9 @@ Aplikacija radi na dva načina, s istim sučeljem (`docs`):
 2. Settings > Pages > Deploy from a branch > `main`, mapa `/docs`.
 3. Nakon minute-dvije aplikacija je na `https://KORISNIK.github.io/web-album-v2/`.
 
+Nakon svake izmjene u mapi `docs` pokrenite `npm run stamp`. Preglednik GitHubove datoteke čuva deset minuta, a uz novu
+oznaku verzije obično osvježavanje stranice odmah povuče sve nove.
+
 **Stranice**
 
 - `/` je prostor organizatora. Ondje napravite album (imena, datum, kratki opis, naslovna fotografija), preuzmete
@@ -43,7 +46,7 @@ Aplikacija radi na dva načina, s istim sučeljem (`docs`):
 - `/album.html#ID` je album koji gosti otvaraju QR kodom. Slike vide odmah, a prije prvog dodavanja upišu ime. Uređaj ga
   pamti, a novo ime mijenja potpis i na svim slikama koje su s njega već dodane. Prijavljeni organizator ovdje može sliku
   obrisati ili je postaviti na naslovnicu.
-- `/album.html#primjer` je ogledni album. Slike koje posjetitelj doda ostaju samo na njegovom uređaju.
+- `/album.html#primjer` je ogledni album. Slike se u njega dodaju bez upisa imena i ostaju samo na uređaju posjetitelja.
 
 **Prijava u dva koraka** uključuje se u prostoru organizatora: uz lozinku se tada upisuje i kod iz aplikacije na mobitelu.
 Ako mobitel izgubite, u Supabaseu otvorite Authentication > Users > svoj korisnik > Remove MFA factors.

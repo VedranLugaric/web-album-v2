@@ -27,7 +27,7 @@ export const getAlbum = async () => ({
   admin: false,
 });
 
-export async function join(_album, { name }) { guests[0] = name; }
+export async function join() {}
 export async function addPhoto() {}
 export async function upload(_album, id, size, blob) {
   local.set(id, { ...local.get(id), [size]: URL.createObjectURL(blob) });

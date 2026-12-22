@@ -5,6 +5,7 @@ import * as demo from '../docs/backend-demo.js';
 import config from '../docs/config.js';
 import { cleanName, dateText, fileSize, guestCount, photoCount, ratio, splitNames } from '../docs/text.js';
 import { entryName } from '../docs/zip.js';
+import { stamped } from '../stamp.js';
 
 const docs = new URL('../docs/', import.meta.url);
 const read = (file) => fs.readFileSync(new URL(file, docs), 'utf8');
@@ -60,5 +61,12 @@ test('every element the scripts look up is on its page', () => {
     const ids = [...read(`${page}.js`).matchAll(/\$\('([\w-]+)'\)/g)].map((m) => m[1]);
     assert.ok(ids.length);
     assert.deepEqual(ids.filter((id) => !html.includes(`id="${id}"`)), [], page);
+  }
+});
+
+test('scripts and styles carry the version of their contents, so a reload brings a published change', () => {
+  for (const [file, text] of stamped()) {
+    assert.ok(read(file) === text, `${file}: npm run stamp`);
+    assert.doesNotMatch(text, /from '\.\/(?!config\.js|vendor\/)[^'?]+'|(?:src|href)="[^"?]+\.(?:js|css)"/, file);
   }
 });

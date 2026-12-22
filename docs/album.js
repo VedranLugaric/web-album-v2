@@ -1,9 +1,9 @@
-import real from './backend.js';
-import * as demo from './backend-demo.js';
-import { $, button, couple, make, script, tile } from './dom.js';
-import { newPhoto, randomKey, retry, sendPhoto } from './photo.js';
-import { cleanName, dateText, photoCount, ratio } from './text.js';
-import { makeViewer } from './viewer.js';
+import real from './backend.js?v=6eae3f15';
+import * as demo from './backend-demo.js?v=6eae3f15';
+import { $, button, couple, make, script, tile } from './dom.js?v=6eae3f15';
+import { newPhoto, randomKey, retry, sendPhoto } from './photo.js?v=6eae3f15';
+import { cleanName, dateText, photoCount, ratio } from './text.js?v=6eae3f15';
+import { makeViewer } from './viewer.js?v=6eae3f15';
 
 const albumId = location.hash.slice(1);
 const backend = albumId === 'primjer' ? demo : real;
@@ -111,7 +111,7 @@ async function refresh() {
   const wanted = new Set(photos.map((p) => p.id));
   for (const [id, el] of tiles) if (!wanted.has(id)) { el.remove(); tiles.delete(id); }
   place(photos.filter((p) => !tiles.has(p.id)));
-  for (const { id, guest } of photos) tiles.get(id).firstChild.alt = `Otvori sliku, foto ${album.guests[guest]}`;
+  for (const { id, guest } of photos) tiles.get(id).firstChild.alt = ['Otvori sliku', album.guests[guest]].filter(Boolean).join(', foto ');
   viewer.update(album);
   return true;
 }
@@ -128,10 +128,11 @@ async function poll() {
 
 // --- The guest: a name typed once and a secret that proves which photos came from this device ---
 
-const STORE = backend === demo ? 'web-album-guest-demo' : 'web-album-guest';
+const STORE = 'web-album-guest';
 let me = null;
 try {
-  me = JSON.parse(localStorage.getItem(STORE));
+  // Only the visitor sees what they add to the sample album, so it asks for no name.
+  me = backend === demo ? { name: '' } : JSON.parse(localStorage.getItem(STORE));
 } catch {
   // the browser does not allow storage: the name is then kept only until the page is closed
 }
@@ -145,7 +146,7 @@ function remember(guest) {
   showGuest();
 }
 function showGuest() {
-  $('guest').hidden = !me;
+  $('guest').hidden = !me?.name;
   $('guest-name').textContent = me?.name ?? '';
 }
 showGuest();

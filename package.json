@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node server.js",
+    "stamp": "node stamp.js",
     "test": "node --test test/pages.test.js test/server.test.js test/supabase.test.js",
     "loadtest": "node test/load.js",
     "loadtest:supabase": "node test/load-supabase.js"
