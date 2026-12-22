@@ -9,7 +9,7 @@ const albumId = location.hash.slice(1);
 const backend = albumId === 'primjer' ? demo : real;
 const valid = backend === demo || /^[a-f0-9]{24}$/.test(albumId);
 $('note').hidden = backend !== demo;
-$('back').href = `./#${albumId}`;
+$('back').href = backend === demo ? './' : `./#${albumId}`;
 addEventListener('hashchange', () => location.reload());
 const src = (id, size) => backend.photoUrl(albumId, id, size);
 let photos = []; // newest first, { id, guest }
@@ -97,7 +97,7 @@ async function refresh() {
   if (!album) return false;
   showOpening(album);
   for (const part of ['story', 'gallery', 'closing']) $(part).hidden = false;
-  $('back').hidden = !album.admin;
+  $('back').hidden = !album.admin && backend !== demo; // guests have nowhere to go back to
   $('add').hidden = $('files').hidden = !album.open;
   $('bar').hidden = !album.open && !total && !me; // a name can still be changed after the album is closed
 
