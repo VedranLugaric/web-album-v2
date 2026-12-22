@@ -1,5 +1,5 @@
 import config from './config.js';
-import * as server from './backend-server.js?v=bb4996f8';
-import * as supabase from './backend-supabase.js?v=bb4996f8';
+import * as server from './backend-server.js?v=bfb23dcd';
+import * as supabase from './backend-supabase.js?v=bfb23dcd';
 
 export default config.url ? supabase : server;

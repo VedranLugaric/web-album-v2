@@ -1,5 +1,5 @@
 // Backend for our own server (server.js). Same functions as backend-supabase.js.
-import { saveZip } from './zip.js?v=bb4996f8';
+import { saveZip } from './zip.js?v=bfb23dcd';
 
 export const sizes = ['thumb', 'view', 'original'];
 export const loginNeedsEmail = false;

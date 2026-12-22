@@ -1,5 +1,5 @@
 // Small helpers shared by both pages.
-import { splitNames } from './text.js?v=bb4996f8';
+import { splitNames } from './text.js?v=bfb23dcd';
 
 // Inside someone else's page the organizer could be tricked into clicking, so the page stays blank there.
 // GitHub Pages cannot send the header that forbids framing.
@@ -17,6 +17,14 @@ export function make(tag, props, ...children) {
 }
 export const button = (textContent, onclick) => make('button', { type: 'button', textContent, onclick });
 export const script = (textContent) => make('em', { textContent });
+
+// Opens a dialog that the back button closes, as if it were a page of its own.
+export function openDialog(dialog) {
+  dialog.showModal();
+  history.pushState({ dialog: true }, '');
+  dialog.addEventListener('close', () => { if (history.state?.dialog) history.back(); }, { once: true });
+}
+addEventListener('popstate', () => document.querySelector('dialog[open]')?.close());
 
 // "Ana i Marko" with the handwritten connector
 export function couple(name) {

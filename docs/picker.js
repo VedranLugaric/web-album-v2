@@ -1,6 +1,6 @@
 // The list for choosing whose photos are shown, in the look of the page instead of the browser's own. Both pages use it.
-import { make, script } from './dom.js?v=bb4996f8';
-import { signatures } from './text.js?v=bb4996f8';
+import { make, script } from './dom.js?v=bfb23dcd';
+import { signatures } from './text.js?v=bfb23dcd';
 
 // root is an empty element; onchange runs when another name is chosen.
 export function makePicker(root, onchange) {

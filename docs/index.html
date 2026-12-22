@@ -8,11 +8,16 @@
   <meta name="theme-color" content="#141414">
   <title>Album s vjenčanja</title>
   <meta name="robots" content="noindex">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="hr_HR">
+  <meta property="og:title" content="Album s vjenčanja">
+  <meta property="og:description" content="Vjenčanja očima gostiju. Gosti otvaraju album QR kodom sa stola.">
+  <meta property="og:image" content="https://vedranlugaric.github.io/web-album-v2/img/og.jpg">
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
   <link rel="preload" href="fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/ruthie.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=bb4996f8">
-  <script type="module" src="index.js?v=bb4996f8"></script>
+  <link rel="stylesheet" href="style.css?v=bfb23dcd">
+  <script type="module" src="index.js?v=bfb23dcd"></script>
 </head>
 <body>
   <main>
@@ -56,7 +61,9 @@
       <div class="side-end">
         <p id="used" class="soft"></p>
         <progress id="used-bar" aria-labelledby="used"></progress>
+        <button id="new-password" type="button">Promjena lozinke</button>
         <button id="security" type="button">Prijava u dva koraka</button>
+        <button id="admins" type="button">Administratori</button>
         <a class="button" href="album.html#primjer">Ogledni album</a>
       </div>
     </aside>
@@ -139,6 +146,49 @@
       <button id="two-step-save" class="primary"></button>
     </form>
     <button id="two-step-close" type="button" class="underlined">Zatvori</button>
+  </dialog>
+
+  <!-- "user" in the two forms below is there only to tell the browser whose password it is -->
+  <dialog id="password-dialog" class="sheet dark" aria-labelledby="password-title">
+    <form id="password-form" class="panel">
+      <h2 id="password-title">Nova <em>lozinka</em>.</h2>
+      <p id="password-done" role="status"></p>
+      <div id="password-fields" class="fields">
+        <input name="user" type="email" autocomplete="username" hidden>
+        <label for="password-own">Sadašnja lozinka</label>
+        <input id="password-own" name="own" type="password" autocomplete="current-password" required>
+        <label for="password-code">Kod iz aplikacije na mobitelu</label>
+        <input id="password-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" title="Šest znamenki">
+        <label for="password-next">Nova lozinka, barem 12 znakova</label>
+        <input id="password-next" type="password" autocomplete="new-password" minlength="12" required>
+        <label for="password-again">Ponovite novu lozinku</label>
+        <input id="password-again" type="password" autocomplete="new-password" required>
+        <p class="error" role="alert"></p>
+        <button class="primary">Promijeni</button>
+      </div>
+    </form>
+    <button id="password-close" type="button" class="underlined">Zatvori</button>
+  </dialog>
+
+  <dialog id="admins-dialog" class="sheet dark" aria-labelledby="admins-title">
+    <form id="admins-form" class="panel">
+      <h2 id="admins-title">Vaši <em>administratori</em>.</h2>
+      <p>Svaki od njih vidi, uređuje i briše sve albume. Dodajete ih i uklanjate samo vi.</p>
+      <ul id="admins-list" class="admins"></ul>
+      <p id="admins-done" role="status"></p>
+      <input name="user" type="email" autocomplete="username" hidden>
+      <label for="admins-email">E-mail novog administratora</label>
+      <input id="admins-email" type="email" autocomplete="off" required>
+      <label for="admins-password">Početna lozinka, barem 12 znakova</label>
+      <input id="admins-password" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="12" required>
+      <label for="admins-own">Vaša lozinka</label>
+      <input id="admins-own" name="own" type="password" autocomplete="current-password" required>
+      <label for="admins-code">Kod iz aplikacije na mobitelu</label>
+      <input id="admins-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" title="Šest znamenki">
+      <p id="admins-error" class="error" role="alert"></p>
+      <button class="primary">Dodaj</button>
+    </form>
+    <button id="admins-close" type="button" class="underlined">Zatvori</button>
   </dialog>
 </body>
 </html>

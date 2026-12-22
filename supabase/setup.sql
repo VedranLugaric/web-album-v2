@@ -9,7 +9,10 @@ end $$;
 -- The Data API does not serve this schema. The pages can call only the public.album_* functions below.
 create schema album;
 
-create table album.admins (user_id uuid primary key references auth.users (id) on delete cascade);
+create table album.admins (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  main boolean not null default false -- the first one, who adds and removes the others
+);
 create table album.albums (
   id text primary key default encode(extensions.gen_random_bytes(12), 'hex'),
   name text not null check (char_length(name) between 1 and 80),
@@ -42,7 +45,7 @@ alter table album.albums enable row level security;
 alter table album.guests enable row level security;
 alter table album.photos enable row level security;
 
-insert into album.admins select id from auth.users;
+insert into album.admins select id, true from auth.users;
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('album-photos', 'album-photos', true, 5242880, array['image/jpeg']);
@@ -52,6 +55,8 @@ values ('album-photos', 'album-photos', true, 5242880, array['image/jpeg']);
 create function album.is_admin() returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from album.admins where user_id = auth.uid())
+    -- A sign-in ended on another device, also by a new password, ends here at once and not when its token runs out.
+    and exists (select 1 from auth.sessions where id = (auth.jwt() ->> 'session_id')::uuid)
     -- Once two-step sign-in is switched on, a password alone is not enough here either.
     and (coalesce(auth.jwt() ->> 'aal', '') = 'aal2'
       or not exists (select 1 from auth.mfa_factors where user_id = auth.uid() and status = 'verified'));
@@ -61,6 +66,15 @@ create function album.require_admin() returns void
 language plpgsql stable security definer set search_path = '' as $$
 begin
   if not album.is_admin() then raise insufficient_privilege using message = 'Nemate pristup.'; end if;
+end $$;
+
+create function album.require_main() returns void
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform album.require_admin();
+  if not (select main from album.admins where user_id = auth.uid()) then
+    raise insufficient_privilege using message = 'Nemate pristup.';
+  end if;
 end $$;
 
 create function album.key(secret text) returns text
@@ -159,6 +173,7 @@ language plpgsql stable security definer set search_path = '' as $$
 begin
   perform album.require_admin();
   return json_build_object(
+    'main', (select main from album.admins where user_id = auth.uid()),
     'used', (select coalesce(sum((metadata ->> 'size')::bigint), 0) from storage.objects),
     'limit', 950000000,
     'albums', (select coalesce(json_agg(json_build_object(
@@ -225,6 +240,54 @@ begin
     limit 1000) as files);
 end $$;
 
+-- --- The other organizers ---
+
+create function public.album_admins() returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform album.require_main();
+  return (select json_agg(json_build_object('email', u.email, 'main', a.main) order by a.main desc, u.email)
+    from album.admins a join auth.users u on u.id = a.user_id);
+end $$;
+
+-- Makes the same account as Authentication > Users > Add user; the page has no key that would let it ask for one.
+create function public.album_add_admin(p_email text, p_password text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  person uuid := gen_random_uuid();
+  address text := lower(trim(p_email));
+begin
+  perform album.require_main();
+  -- A computer left signed in is not enough, the password must have been typed just now.
+  if not exists (select 1 from jsonb_array_elements(auth.jwt() -> 'amr') as a
+      where a ->> 'method' = 'password' and (a ->> 'timestamp')::bigint > extract(epoch from now()) - 300) then
+    raise exception 'Upišite ponovno svoju lozinku.';
+  end if;
+  if coalesce(address, '') !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$' or char_length(address) > 254 then
+    raise exception 'E-mail nije ispravan.';
+  end if;
+  if coalesce(char_length(p_password), 0) < 12 or octet_length(p_password) > 72 then
+    raise exception 'Lozinka mora imati od 12 do 72 znaka.';
+  end if;
+  if exists (select 1 from auth.users where lower(email) = address) then raise exception 'Taj e-mail već ima pristup.'; end if;
+  insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at,
+    raw_app_meta_data, raw_user_meta_data, confirmation_token, recovery_token, email_change, email_change_token_new)
+  values ('00000000-0000-0000-0000-000000000000', person, 'authenticated', 'authenticated', address,
+    extensions.crypt(p_password, extensions.gen_salt('bf', 10)), now(), now(), now(),
+    '{"provider": "email", "providers": ["email"]}', '{}', '', '', '', '');
+  insert into auth.identities (user_id, provider_id, provider, identity_data, last_sign_in_at, created_at, updated_at)
+  values (person, person, 'email', jsonb_build_object('sub', person, 'email', address, 'email_verified', false, 'phone_verified', false),
+    now(), now(), now());
+  insert into album.admins values (person);
+end $$;
+
+create function public.album_remove_admin(p_email text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform album.require_main();
+  delete from auth.users u using album.admins a where a.user_id = u.id and not a.main and u.email = p_email;
+end $$;
+
 -- --- Who may call what ---
 
 revoke all on all tables in schema album from public, anon, authenticated;
@@ -236,9 +299,11 @@ grant execute on function album.is_admin() to authenticated;
 revoke execute on function public.album_join(text, text, text), public.album_add_photo(text, text, text),
   public.album_get(text, timestamptz), public.album_list(), public.album_save(text, text, text, date, boolean),
   public.album_set_cover(text, text), public.album_delete_photos(text, text[]), public.album_delete(text),
-  public.album_sweep() from public, anon, authenticated;
+  public.album_sweep(), public.album_admins(), public.album_add_admin(text, text), public.album_remove_admin(text)
+  from public, anon, authenticated;
 grant execute on function public.album_join(text, text, text), public.album_add_photo(text, text, text),
   public.album_get(text, timestamptz) to anon, authenticated;
 grant execute on function public.album_list(), public.album_save(text, text, text, date, boolean),
   public.album_set_cover(text, text), public.album_delete_photos(text, text[]), public.album_delete(text),
-  public.album_sweep() to authenticated;
+  public.album_sweep(), public.album_admins(), public.album_add_admin(text, text), public.album_remove_admin(text)
+  to authenticated;

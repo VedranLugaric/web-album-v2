@@ -16,7 +16,7 @@ Aplikacija radi na dva načina, s istim sučeljem (`docs`):
 
 1. Na https://supabase.com otvorite račun i novi projekt (regija: Europa).
 2. Authentication > Users > Add user > Create new user: upišite svoj e-mail i dugu lozinku, uključite Auto Confirm User.
-   To je prijava organizatora.
+   To je prijava glavnog administratora. Ostale poslije dodaje na stranici.
 3. Zaštita projekta:
    - Authentication > Sign In / Providers: isključite "Allow new users to sign up". Pod Email isključite "Enable magic
      links and email OTP", a uključite "Secure password change" i "Require current password when updating" te postavite
@@ -51,6 +51,14 @@ oznaku verzije obično osvježavanje stranice odmah povuče sve nove.
 **Prijava u dva koraka** uključuje se u prostoru organizatora: uz lozinku se tada upisuje i kod iz aplikacije na mobitelu.
 Ako mobitel izgubite, u Supabaseu otvorite Authentication > Users > svoj korisnik > Remove MFA factors.
 
+**Promjena lozinke** traži sadašnju lozinku i odjavljuje sve ostale uređaje. Pod **Administratori** glavni administrator
+dodaje i uklanja druge. Svaki od njih vidi, uređuje i briše sve albume. Prijavljuje se svojim e-mailom i početnom lozinkom,
+a lozinku poslije može promijeniti. Ako je zaboravi, uklonite ga i dodajte ponovno.
+
+**Slika uz poveznicu** (WhatsApp i slično) zajednička je svim albumima: `docs/img/og.jpg`. GitHub Pages svima šalje istu
+stranicu, a dio adrese iza `#` ostaje u pregledniku, pa se ne zna o kojem je albumu riječ. Punu adresu te slike u
+`docs/index.html` i `docs/album.html` prilagodite svojoj.
+
 Ne mijenjajte ime repozitorija nakon isprinta, jer je adresa u QR kodu.
 
 **Prije i nakon vjenčanja**
@@ -66,6 +74,7 @@ Ne mijenjajte ime repozitorija nakon isprinta, jer je adresa u QR kodu.
 ## Vlastiti server
 
 Na svom računalu: `npm install`, zatim `npm start` i http://localhost:3000. Lozinka je u `data/admin-password.txt`.
+Ondje je i mijenjate, a vrijedi od sljedećeg pokretanja. Ovdje je samo jedan administrator.
 
 Na pravom serveru (Docker, domena, otvoreni portovi 80 i 443): kopirajte `.env.example` u `.env`, popunite ga i
 pokrenite `docker compose up -d --build`. Lozinka mora imati barem 12 znakova. HTTPS se postavlja sam. Podaci su u mapi `data`.

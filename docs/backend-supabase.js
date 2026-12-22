@@ -1,6 +1,6 @@
 // Backend for Supabase; the rules it relies on are in supabase/setup.sql.
 import config from './config.js';
-import { saveZip } from './zip.js?v=bb4996f8';
+import { saveZip } from './zip.js?v=bfb23dcd';
 
 // Originals are not kept: the free plan has 1 GB.
 export const sizes = ['thumb', 'view'];
@@ -22,6 +22,9 @@ function errorFrom(status, body) {
     invalid_credentials: 'Pogrešan e-mail ili lozinka.',
     mfa_verification_failed: 'Kod nije točan. Upišite onaj koji aplikacija upravo prikazuje.',
     mfa_challenge_expired: 'Kod je istekao. Pokušajte ponovno.',
+    same_password: 'Nova lozinka mora biti drugačija od stare.',
+    weak_password: 'Lozinka mora imati barem 12 znakova.',
+    validation_failed: 'Lozinka je preduga, može imati najviše 72 znaka.',
   }[code] ?? { 413: 'Slika je prevelika.', 429: 'Previše pokušaja. Pričekajte minutu.' }[status] ?? 'Greška na serveru.';
   return Object.assign(new Error(message), { status, code });
 }
@@ -99,15 +102,42 @@ export async function logout() {
   if (token) await call('/auth/v1/logout?scope=local', { token });
 }
 
+// Who is signed in; factor is there only with two-step sign-in.
+export async function account() {
+  const user = await call('/auth/v1/user', { method: 'GET', token: await adminToken() });
+  return { email: user.email, factor: verified(user) };
+}
+
 // Two-step sign-in with an authenticator app.
 export const twoStep = {
-  current: async () => verified(await call('/auth/v1/user', { method: 'GET', token: await adminToken() })),
+  current: async () => (await account()).factor,
   start: async () => {
     const { id, totp } = await json('/auth/v1/factors', { factor_type: 'totp', issuer: 'Album s vjenčanja' }, { token: await adminToken() });
     return { id, uri: totp.uri, secret: totp.secret };
   },
   finish: async (id, code) => verify(await adminToken(), id, code),
   stop: async (id) => call(`/auth/v1/factors/${id}`, { method: 'DELETE', token: await adminToken() }),
+};
+
+// Signs in once more, because a computer left signed in must not be enough for what follows.
+async function prove({ email, password, code }) {
+  try {
+    if (!await login(email, password)) await confirmLogin(code);
+  } catch (err) {
+    if (err.code === 'invalid_credentials') err.message = 'Vaša lozinka nije točna.';
+    throw err;
+  }
+  return adminToken();
+}
+// Supabase then ends the sign-ins on all other devices.
+export async function changePassword(proof, password) {
+  const token = await prove(proof);
+  await json('/auth/v1/user', { password, current_password: proof.password }, { method: 'PUT', token });
+}
+export const admins = {
+  list: async () => rpc('admins', {}, await adminToken()),
+  add: async (proof, email, password) => rpc('add_admin', { p_email: email, p_password: password }, await prove(proof)),
+  remove: async (email) => rpc('remove_admin', { p_email: email }, await adminToken()),
 };
 
 // --- Guests ---

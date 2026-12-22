@@ -1,10 +1,10 @@
-import backend from './backend.js?v=bb4996f8';
-import { drawCard, drawQr } from './card.js?v=bb4996f8';
-import { $, couple, make, tile } from './dom.js?v=bb4996f8';
-import { newPhoto, sendPhoto } from './photo.js?v=bb4996f8';
-import { makePicker } from './picker.js?v=bb4996f8';
-import { dateText, fileSize, guestCount, photoCount, signatures, signedBy } from './text.js?v=bb4996f8';
-import { makeViewer } from './viewer.js?v=bb4996f8';
+import backend from './backend.js?v=bfb23dcd';
+import { drawCard, drawQr } from './card.js?v=bfb23dcd';
+import { $, button, couple, make, openDialog, tile } from './dom.js?v=bfb23dcd';
+import { newPhoto, sendPhoto } from './photo.js?v=bfb23dcd';
+import { makePicker } from './picker.js?v=bfb23dcd';
+import { dateText, fileSize, guestCount, photoCount, signatures, signedBy } from './text.js?v=bfb23dcd';
+import { makeViewer } from './viewer.js?v=bfb23dcd';
 
 const wide = matchMedia('(min-width: 1000px)'); // the list and the opened album are then side by side
 let albums = []; // newest first
@@ -84,10 +84,11 @@ const renderList = () => $('albums').replaceChildren(...(albums.length ? albums.
   : [make('p', { className: 'soft', textContent: 'Još nema albuma. Prvi možete napraviti odmah.' })]));
 
 async function load() {
-  const { used, limit, albums: list } = await backend.listAlbums();
+  const { used, limit, albums: list, main } = await backend.listAlbums();
   albums = list;
   $('loading').hidden = $('lobby').hidden = true;
   $('desk').hidden = false;
+  $('admins').hidden = !main;
   $('used').textContent = `Zauzeto ${fileSize(used)} od ${fileSize(limit)}.`;
   Object.assign($('used-bar'), { max: limit, value: used });
   await openFolder();
@@ -101,7 +102,10 @@ const src = (id, size) => backend.photoUrl(folder.id, id, size);
 const visible = () => signedBy(folder, picker.value);
 
 async function openFolder() {
-  const album = albums.find((a) => a.id === location.hash.slice(1)) ?? (wide.matches ? albums[0] : null);
+  const id = location.hash.slice(1);
+  const found = albums.find((a) => a.id === id);
+  if (id && !found) history.replaceState(history.state, '', './'); // it has been deleted
+  const album = found ?? (wide.matches ? albums[0] : null);
   $('desk').classList.toggle('opened', Boolean(album));
   $('folder').hidden = !album;
   if (album?.id !== folder?.id) {
@@ -273,7 +277,7 @@ $('show-card').onclick = () => {
   Object.assign($('card-link'), { href: url, textContent: url });
   $('card-print').onclick = async () => download(await drawCard(make('canvas'), { name, date, url }), `Kartica ${name}.png`);
   $('card-qr').onclick = () => download(qrCanvas(url), `QR ${name}.png`);
-  $('card').showModal();
+  openDialog($('card'));
 };
 $('card-close').onclick = () => $('card').close();
 
@@ -291,7 +295,7 @@ function edit(album) {
   $('guests-add').checked = album.open ?? true;
   $('editor-error').textContent = '';
   $('remove-album').hidden = !album.id;
-  $('editor').showModal();
+  openDialog($('editor'));
 }
 $('new').onclick = () => edit({});
 $('edit').onclick = () => edit(folder);
@@ -312,7 +316,7 @@ $('details').addEventListener('submit', async (e) => {
     const [file] = $('photo').files;
     if (file) await backend.setCover(id, await sendPhoto(backend, id, newPhoto(file)));
     $('editor').close();
-    if (added) history.pushState(null, '', `#${id}`);
+    if (added) history.replaceState(null, '', `#${id}`); // in place of the dialog
     await load();
   } catch (err) {
     $('editor-error').textContent = explain(err);
@@ -329,7 +333,6 @@ $('remove-album').onclick = async () => {
   try {
     await backend.deleteAlbum(id);
     $('editor').close();
-    history.replaceState(null, '', './');
     await load();
   } catch (err) {
     $('editor-error').textContent = explain(err);
@@ -359,7 +362,7 @@ async function showTwoStep() {
 }
 onClick('security', async () => {
   await showTwoStep();
-  $('two-step').showModal();
+  openDialog($('two-step'));
 });
 $('two-step-close').onclick = () => $('two-step').close();
 $('two-step').addEventListener('close', () => {
@@ -381,6 +384,92 @@ $('two-step-form').addEventListener('submit', async (e) => {
     $('two-step-error').textContent = explain(err);
   }
   $('two-step-save').disabled = false;
+});
+
+// --- Own password and the other organizers ---
+
+// Both forms ask for the organizer's own password again, and for the code from the phone when the sign-in needs it.
+async function prepare(form) {
+  const { email, factor } = await backend.account();
+  const { user, code } = form.elements;
+  form.reset();
+  user.value = email;
+  code.required = Boolean(factor);
+  code.hidden = code.labels[0].hidden = !factor;
+}
+const proof = ({ elements: { user, own, code } }) => ({ email: user.value, password: own.value, code: code.value });
+
+function onSubmit(form, work) {
+  const [error, submit] = [form.querySelector('.error'), form.querySelector('.primary')];
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    submit.disabled = true;
+    error.textContent = '';
+    try {
+      await work();
+    } catch (err) {
+      error.textContent = explain(err);
+    }
+    submit.disabled = false;
+  });
+}
+
+$('new-password').hidden = !backend.changePassword;
+onClick('new-password', async () => {
+  await prepare($('password-form'));
+  $('password-fields').hidden = false;
+  $('password-done').textContent = '';
+  openDialog($('password-dialog'));
+});
+$('password-close').onclick = () => $('password-dialog').close();
+$('password-again').oninput = $('password-next').oninput = () => $('password-again')
+  .setCustomValidity($('password-again').value === $('password-next').value ? '' : 'Nije jednaka novoj lozinci.');
+onSubmit($('password-form'), async () => {
+  await backend.changePassword(proof($('password-form')), $('password-next').value);
+  $('password-form').reset();
+  $('password-fields').hidden = true;
+  $('password-done').textContent = 'Lozinka je promijenjena. Na ostalim uređajima prijavite se ponovno.';
+  $('password-close').focus();
+});
+
+const SIGNS = 'abcdefghijkmnpqrstuvwxyz23456789'; // 32 of them, without those that are easily misread
+const newPassword = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => SIGNS[n % 32]).join('').replace(/.{4}(?!$)/g, '$&-');
+
+async function showAdmins() {
+  const list = await backend.admins.list();
+  $('admins-list').replaceChildren(...list.map(({ email, main }) => {
+    const away = button('Ukloni', () => removeAdmin(email));
+    away.setAttribute('aria-label', `Ukloni ${email}`);
+    return make('li', {}, make('span', { textContent: email }), main ? make('span', { className: 'soft', textContent: 'Vi' }) : away);
+  }));
+}
+async function removeAdmin(email) {
+  if (!confirm(`Ukloniti administratora ${email}? Odmah gubi pristup, a albumi i slike ostaju.`)) return;
+  $('admins-error').textContent = $('admins-done').textContent = '';
+  try {
+    await backend.admins.remove(email);
+    await showAdmins();
+  } catch (err) {
+    $('admins-error').textContent = explain(err);
+  }
+}
+async function prepareAdmin() {
+  await prepare($('admins-form'));
+  $('admins-password').value = newPassword();
+}
+onClick('admins', async () => {
+  await Promise.all([showAdmins(), prepareAdmin()]);
+  $('admins-error').textContent = $('admins-done').textContent = '';
+  openDialog($('admins-dialog'));
+});
+$('admins-close').onclick = () => $('admins-dialog').close();
+onSubmit($('admins-form'), async () => {
+  const [email, password] = [$('admins-email').value, $('admins-password').value];
+  $('admins-done').textContent = '';
+  await backend.admins.add(proof($('admins-form')), email, password);
+  $('admins-done').replaceChildren(`${email} se prijavljuje lozinkom `, make('span', { className: 'key', textContent: password }),
+    '. Prenesite je sada, poslije se više ne vidi.');
+  await Promise.all([showAdmins(), prepareAdmin()]);
 });
 
 load().catch((err) => {

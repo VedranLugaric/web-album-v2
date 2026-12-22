@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { newId, jpeg } from './helper.js';
-import { CODE, startFake, tokens } from './fake-supabase.js';
+import { CODE, startFake } from './fake-supabase.js';
 import config from '../docs/config.js';
 
 const store = new Map();
@@ -26,7 +26,8 @@ describe('supabase', () => {
   beforeEach(() => store.clear()); // every test starts as a guest
   after(() => fake.stop());
 
-  const login = () => api.login('a@example.com', 'test-lozinka');
+  const login = (email = 'a@example.com', password = 'test-lozinka') => api.login(email, password);
+  const token = () => JSON.parse(store.get('web-album-session')).access_token;
   async function add(guest = iva, to = album) {
     const id = newId();
     await api.addPhoto(to, id, guest?.secret ?? null);
@@ -106,9 +107,10 @@ describe('supabase', () => {
 
   test('guests and strangers with an account reach neither the tables nor the organizer\'s functions', async () => {
     const id = await add();
-    for (const token of [undefined, tokens.stranger]) {
+    for (const token of [undefined, fake.stranger]) {
       for (const [fn, body] of [['list', {}], ['sweep', {}], ['delete', { p_album: album }], ['set_cover', { p_album: album, p_photo: id }],
-        ['delete_photos', { p_album: album, p_photos: [id] }],
+        ['delete_photos', { p_album: album, p_photos: [id] }], ['admins', {}], ['remove_admin', { p_email: 'a@example.com' }],
+        ['add_admin', { p_email: 'x@example.com', p_password: 'duga lozinka' }],
         ['save', { p_album: album, p_name: 'x', p_subtitle: '', p_date: null, p_open: true }]])
         assert.equal((await raw(`/rest/v1/rpc/album_${fn}`, token, { method: 'POST', body: JSON.stringify(body) })).status, 403, fn);
       for (const sql of ['select * from album.albums', 'select * from album.guests', 'delete from album.photos', 'update album.guests set name = $$x$$',
@@ -195,11 +197,12 @@ describe('supabase', () => {
 
   test('with two-step sign-in the password alone opens nothing', async () => {
     assert.equal(await login(), true);
+    const passwordOnly = token();
     assert.equal(await api.twoStep.current(), null);
     const { id, uri, secret } = await api.twoStep.start();
     assert.ok(uri.includes(secret));
     await assert.rejects(api.twoStep.finish(id, '000000'), { message: /Kod nije točan/ });
-    assert.equal((await raw('/rest/v1/rpc/album_list', tokens.admin, { method: 'POST', body: '{}' })).status, 200);
+    assert.equal((await raw('/rest/v1/rpc/album_list', passwordOnly, { method: 'POST', body: '{}' })).status, 200);
     await api.twoStep.finish(id, CODE);
     assert.equal(await api.twoStep.current(), id);
     assert.ok((await api.listAlbums()).albums.length);
@@ -207,12 +210,75 @@ describe('supabase', () => {
     store.clear();
     assert.equal(await login(), false);
     await assert.rejects(api.listAlbums(), { status: 401 });
-    assert.equal((await raw('/rest/v1/rpc/album_list', tokens.admin, { method: 'POST', body: '{}' })).status, 403);
+    assert.equal((await raw('/rest/v1/rpc/album_list', passwordOnly, { method: 'POST', body: '{}' })).status, 403);
     await assert.rejects(api.confirmLogin('000000'), { message: /Kod nije točan/ });
     await api.confirmLogin(CODE);
     assert.ok((await api.listAlbums()).albums.length);
+
+    // the password and another organizer ask for the code as well
+    const proof = { email: 'a@example.com', password: 'test-lozinka', code: '000000' };
+    await assert.rejects(api.changePassword(proof, 'nova duga lozinka'), { message: /Kod nije točan/ });
+    await assert.rejects(api.admins.add(proof, 'ana@example.com', 'duga lozinka'), { message: /Kod nije točan/ });
+    await api.admins.add({ ...proof, code: CODE }, 'ana@example.com', 'duga lozinka');
+    await api.admins.remove('ana@example.com');
+    await api.changePassword({ ...proof, code: CODE }, 'nova duga lozinka');
+    await api.changePassword({ ...proof, code: CODE, password: 'nova duga lozinka' }, 'test-lozinka');
     await api.twoStep.stop(id);
     assert.equal(await login(), true);
+  });
+
+  test('a new password needs the old one and signs out the other devices at once', async () => {
+    await login();
+    const elsewhere = token();
+    const change = (password, next) => api.changePassword({ email: 'a@example.com', password }, next);
+    await assert.rejects(change('kriva', 'nova duga lozinka'), { message: 'Vaša lozinka nije točna.' });
+    await assert.rejects(change('test-lozinka', 'test-lozinka'), { message: /drugačija/ });
+    await assert.rejects(change('test-lozinka', 'kratka'), { message: /barem 12/ });
+    const list = async (as) => (await raw('/rest/v1/rpc/album_list', as, { method: 'POST', body: '{}' })).status;
+    assert.equal(await list(elsewhere), 200);
+    await change('test-lozinka', 'nova duga lozinka');
+    assert.equal(await list(elsewhere), 403);
+    assert.ok((await api.listAlbums()).albums);
+    await assert.rejects(login(), { message: 'Pogrešan e-mail ili lozinka.' });
+    await login('a@example.com', 'nova duga lozinka');
+    await change('nova duga lozinka', 'test-lozinka');
+  });
+
+  test('the main organizer adds others, who run the albums but not each other', async () => {
+    await login();
+    assert.equal((await api.listAlbums()).main, true);
+    const me = { email: 'a@example.com', password: 'test-lozinka' };
+    for (const [email, password] of [['ana@example', 'duga lozinka'], ['', 'duga lozinka'], ['ana@example.com', 'kratka'],
+      ['ana@example.com', 'č'.repeat(37)], ['A@example.com', 'duga lozinka']])
+      await assert.rejects(api.admins.add(me, email, password), { status: 400 }, `${email} ${password}`);
+    await assert.rejects(api.admins.add({ ...me, password: 'kriva' }, 'ana@example.com', 'duga lozinka'), { message: 'Vaša lozinka nije točna.' });
+    await api.admins.add(me, ' Ana@Example.com ', 'duga lozinka');
+    assert.deepEqual(await api.admins.list(), [{ email: 'a@example.com', main: true }, { email: 'ana@example.com', main: false }]);
+
+    // a computer left signed in is not enough for another one
+    const old = token();
+    fake.claims.get(old).amr[0].timestamp -= 600;
+    const body = JSON.stringify({ p_email: 'eva@example.com', p_password: 'duga lozinka' });
+    assert.deepEqual((await (await raw('/rest/v1/rpc/album_add_admin', old, { method: 'POST', body })).json()).message, 'Upišite ponovno svoju lozinku.');
+
+    await login('ana@example.com', 'duga lozinka');
+    const ana = token();
+    const { main, albums } = await api.listAlbums();
+    assert.equal(main, false);
+    assert.ok(albums.some((a) => a.id === album));
+    await api.deleteAlbum(await api.saveAlbum({ name: 'Anin album', subtitle: '', date: '', open: true }));
+    await assert.rejects(api.admins.list(), { status: 403 });
+    await assert.rejects(api.admins.remove('a@example.com'), { status: 403 });
+    await assert.rejects(api.admins.add({ email: 'ana@example.com', password: 'duga lozinka' }, 'eva@example.com', 'duga lozinka'), { status: 403 });
+    await api.changePassword({ email: 'ana@example.com', password: 'duga lozinka' }, 'Anina nova lozinka');
+
+    await login();
+    await api.admins.remove('a@example.com'); // the main one stays
+    await api.admins.remove('ana@example.com');
+    assert.deepEqual(await api.admins.list(), [{ email: 'a@example.com', main: true }]);
+    assert.equal((await raw('/rest/v1/rpc/album_list', ana, { method: 'POST', body: '{}' })).status, 403);
+    await assert.rejects(login('ana@example.com', 'Anina nova lozinka'), { message: 'Pogrešan e-mail ili lozinka.' });
+    assert.equal((await fake.db.query('select 1 from auth.identities')).rows.length, 0);
   });
 
   test('the organizer is signed out on request and after half a day without use', async () => {
