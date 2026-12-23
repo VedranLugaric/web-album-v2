@@ -302,8 +302,9 @@ input[type=checkbox]:indeterminate { background-image: linear-gradient(var(--tit
 .qr { width: 208px; height: 208px; margin: 8px auto; }
 .key { color: var(--title); font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
 .admins { margin: 8px 0; padding: 0; border-bottom: 1px solid var(--line); list-style: none; }
-.admins li { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; border-top: 1px solid var(--line); color: var(--title); }
-.admins li > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.admins li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; min-height: 48px; padding: 4px 0; border-top: 1px solid var(--line); color: var(--title); }
+.admins li > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.admins li:has(button) > :first-child { flex-basis: 100%; } /* the buttons share the line under it */
 .admins button { flex: none; min-height: 40px; margin: 0; padding: 0; border: 0; font-size: 13px; }
 
 @media (min-width: 700px) {

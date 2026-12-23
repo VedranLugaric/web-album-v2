@@ -1,5 +1,5 @@
 // A photo on the whole screen, signed by the guest who added it. Both pages use it.
-import { button, make, openDialog, script } from './dom.js?v=bfb23dcd';
+import { button, make, openDialog, script } from './dom.js?v=b1db2992';
 
 // url(id, size) and saveUrl(id, name) give the addresses. tools are the organizer's buttons: { label: work(id) },
 // where work returns false when nothing was changed.

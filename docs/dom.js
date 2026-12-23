@@ -1,5 +1,5 @@
 // Small helpers shared by both pages.
-import { splitNames } from './text.js?v=bfb23dcd';
+import { splitNames } from './text.js?v=b1db2992';
 
 // Inside someone else's page the organizer could be tricked into clicking, so the page stays blank there.
 // GitHub Pages cannot send the header that forbids framing.
@@ -18,13 +18,17 @@ export function make(tag, props, ...children) {
 export const button = (textContent, onclick) => make('button', { type: 'button', textContent, onclick });
 export const script = (textContent) => make('em', { textContent });
 
-// Opens a dialog that the back button closes, as if it were a page of its own.
+// Opens a dialog that the back button closes, as if it were a page of its own. The browser's history remembers how many
+// were open. One that is opened from another stands before it in the page, so the first open one is always on top.
+const dialogs = () => document.querySelectorAll('dialog[open]');
+const remembered = () => history.state?.dialogs ?? 0;
+if (remembered()) history.go(-remembered()); // the page was reloaded with a dialog open
 export function openDialog(dialog) {
   dialog.showModal();
-  history.pushState({ dialog: true }, '');
-  dialog.addEventListener('close', () => { if (history.state?.dialog) history.back(); }, { once: true });
+  history.pushState({ dialogs: dialogs().length }, '');
+  dialog.addEventListener('close', () => { if (remembered() > dialogs().length) history.back(); }, { once: true });
 }
-addEventListener('popstate', () => document.querySelector('dialog[open]')?.close());
+addEventListener('popstate', () => { while (dialogs().length > remembered()) dialogs()[0].close(); });
 
 // "Ana i Marko" with the handwritten connector
 export function couple(name) {

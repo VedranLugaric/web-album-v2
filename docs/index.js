@@ -1,10 +1,10 @@
-import backend from './backend.js?v=bfb23dcd';
-import { drawCard, drawQr } from './card.js?v=bfb23dcd';
-import { $, button, couple, make, openDialog, tile } from './dom.js?v=bfb23dcd';
-import { newPhoto, sendPhoto } from './photo.js?v=bfb23dcd';
-import { makePicker } from './picker.js?v=bfb23dcd';
-import { dateText, fileSize, guestCount, photoCount, signatures, signedBy } from './text.js?v=bfb23dcd';
-import { makeViewer } from './viewer.js?v=bfb23dcd';
+import backend from './backend.js?v=b1db2992';
+import { drawCard, drawQr } from './card.js?v=b1db2992';
+import { $, button, couple, make, openDialog, tile } from './dom.js?v=b1db2992';
+import { newPhoto, sendPhoto, useFileChooser } from './photo.js?v=b1db2992';
+import { makePicker } from './picker.js?v=b1db2992';
+import { dateText, fileSize, guestCount, photoCount, signatures, signedBy } from './text.js?v=b1db2992';
+import { makeViewer } from './viewer.js?v=b1db2992';
 
 const wide = matchMedia('(min-width: 1000px)'); // the list and the opened album are then side by side
 let albums = []; // newest first
@@ -319,6 +319,7 @@ $('details').addEventListener('submit', async (e) => {
     if (added) history.replaceState(null, '', `#${id}`); // in place of the dialog
     await load();
   } catch (err) {
+    if (err.unread) useFileChooser($('photo'));
     $('editor-error').textContent = explain(err);
   }
   $('save').disabled = false;
@@ -388,11 +389,12 @@ $('two-step-form').addEventListener('submit', async (e) => {
 
 // --- Own password and the other organizers ---
 
-// Both forms ask for the organizer's own password again, and for the code from the phone when the sign-in needs it.
+// These forms ask for the organizer's own password again, and for the code from the phone when the sign-in needs it.
 async function prepare(form) {
   const { email, factor } = await backend.account();
   const { user, code } = form.elements;
   form.reset();
+  form.querySelector('.error').textContent = '';
   user.value = email;
   code.required = Boolean(factor);
   code.hidden = code.labels[0].hidden = !factor;
@@ -435,31 +437,56 @@ onSubmit($('password-form'), async () => {
 const SIGNS = 'abcdefghijkmnpqrstuvwxyz23456789'; // 32 of them, without those that are easily misread
 const newPassword = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => SIGNS[n % 32]).join('').replace(/.{4}(?!$)/g, '$&-');
 
+function adminTool(label, email, work) {
+  const el = button(label, async () => {
+    el.disabled = true;
+    $('admins-error').textContent = '';
+    await work(email).catch((err) => { $('admins-error').textContent = explain(err); });
+    el.disabled = false;
+  });
+  el.setAttribute('aria-label', `${label}, ${email}`);
+  return el;
+}
 async function showAdmins() {
   const list = await backend.admins.list();
-  $('admins-list').replaceChildren(...list.map(({ email, main }) => {
-    const away = button('Ukloni', () => removeAdmin(email));
-    away.setAttribute('aria-label', `Ukloni ${email}`);
-    return make('li', {}, make('span', { textContent: email }), main ? make('span', { className: 'soft', textContent: 'Vi' }) : away);
-  }));
+  $('admins-list').replaceChildren(...list.map(({ email, main }) => make('li', {}, make('span', { textContent: email }),
+    ...(main ? [make('span', { className: 'soft', textContent: 'Vi' })]
+      : [adminTool('Predaj ulogu', email, offerRole), adminTool('Ukloni', email, removeAdmin)]))));
 }
 async function removeAdmin(email) {
   if (!confirm(`Ukloniti administratora ${email}? Odmah gubi pristup, a albumi i slike ostaju.`)) return;
-  $('admins-error').textContent = $('admins-done').textContent = '';
-  try {
-    await backend.admins.remove(email);
-    await showAdmins();
-  } catch (err) {
-    $('admins-error').textContent = explain(err);
-  }
+  $('admins-done').textContent = '';
+  await backend.admins.remove(email);
+  await showAdmins();
 }
+
+let heir = ''; // who is about to become the main organizer
+async function offerRole(email) {
+  await prepare($('role-form'));
+  heir = email;
+  $('role-fields').hidden = false;
+  $('role-text').textContent = `Nakon predaje glavni administrator je ${email} i samo ta osoba dodaje i uklanja druge, pa i vas. `
+    + 'Vi ostajete administrator, a ulogu vam može vratiti samo ona.';
+  openDialog($('role-dialog'));
+}
+$('role-close').onclick = () => $('role-dialog').close();
+onSubmit($('role-form'), async () => {
+  await backend.admins.handOver(proof($('role-form')), heir);
+  $('role-form').reset();
+  $('role-fields').hidden = true;
+  $('role-text').textContent = `Uloga je predana. Glavni administrator sada je ${heir}, a vi ste i dalje administrator.`;
+  $('role-close').focus();
+  $('admins-dialog').close(); // the list under this one is no longer theirs
+  await load();
+});
+
 async function prepareAdmin() {
   await prepare($('admins-form'));
   $('admins-password').value = newPassword();
 }
 onClick('admins', async () => {
   await Promise.all([showAdmins(), prepareAdmin()]);
-  $('admins-error').textContent = $('admins-done').textContent = '';
+  $('admins-done').textContent = '';
   openDialog($('admins-dialog'));
 });
 $('admins-close').onclick = () => $('admins-dialog').close();

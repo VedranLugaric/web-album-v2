@@ -24,15 +24,29 @@ async function toJpeg(img, max, quality) {
   return blob;
 }
 
-// Resizing on the phone keeps the server idle when everyone uploads at once.
-async function prepare({ key, file }) {
+// Android's photo picker takes the length of a photo from its own list. When that is wrong, as it seems to be for some
+// photos from WhatsApp, the browser refuses to read the file. Its pieces can still be read, up to where it really ends.
+export async function collect(file) {
+  const pieces = [];
+  for (let at = 0, size = 2 ** 20; size >= 1;) {
+    const piece = await file.slice(at, at + size).arrayBuffer().catch(() => null);
+    if (piece?.byteLength) {
+      pieces.push(piece);
+      at += piece.byteLength;
+    } else size /= 2;
+  }
+  return new Blob(pieces, { type: file.type });
+}
+// With a type that is not a picture among the accepted ones, Android offers the gallery and the files instead of its picker.
+export const useFileChooser = (input) => { input.accept = 'image/*,application/x-album'; };
+
+// Resizing on the phone keeps the server idle when everyone uploads at once. Returns null for what is not a photo.
+async function prepare(key, file) {
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
     img.src = url;
-    await img.decode().catch(() => {
-      throw Object.assign(new Error('Ovaj format slike nije podržan.'), { permanent: true });
-    });
+    if (!await img.decode().then(() => true, () => false)) return null;
     return {
       id: `${key}_${fit(img, 2048).join('x')}`,
       thumb: await toJpeg(img, 560, 0.72),
@@ -58,9 +72,20 @@ export async function retry(work) {
   }
 }
 
+async function open({ key, file }) {
+  let photo = await prepare(key, file);
+  if (photo) return photo;
+  const copy = /^(image\/|$)/.test(file.type) ? await collect(file) : file; // a film would only fill the memory
+  photo = await prepare(key, copy);
+  if (photo) return photo;
+  const unread = !copy.size || copy.size !== file.size;
+  throw Object.assign(new Error(unread ? 'Preglednik nije uspio pročitati sliku. Odaberite je ponovno, po mogućnosti iz Galerije.'
+    : 'Ovaj format slike nije podržan.'), { status: 415, permanent: true, unread });
+}
+
 // Without a secret it is the couple's own cover photo, which only the organizer may add.
 export async function sendPhoto(backend, album, photo, secret = null) {
-  const { id, ...versions } = await prepare(photo);
+  const { id, ...versions } = await open(photo);
   await retry(() => backend.addPhoto(album, id, secret));
   for (const size of backend.sizes) await retry(() => backend.upload(album, id, size, versions[size])); // the last one publishes it
   return id;

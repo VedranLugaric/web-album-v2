@@ -1,5 +1,5 @@
 // Packs photos into one ZIP on the organizer's computer; each file carries the name of the guest who added it.
-import { fileName } from './text.js?v=bfb23dcd';
+import { fileName } from './text.js?v=b1db2992';
 import { downloadZip } from './vendor/client-zip.js';
 
 export const entryName = (i, guest) => `${String(i + 1).padStart(4, '0')} ${fileName(guest ?? '')}`;

@@ -1,6 +1,6 @@
 // Backend for Supabase; the rules it relies on are in supabase/setup.sql.
 import config from './config.js';
-import { saveZip } from './zip.js?v=bfb23dcd';
+import { saveZip } from './zip.js?v=b1db2992';
 
 // Originals are not kept: the free plan has 1 GB.
 export const sizes = ['thumb', 'view'];
@@ -138,6 +138,7 @@ export const admins = {
   list: async () => rpc('admins', {}, await adminToken()),
   add: async (proof, email, password) => rpc('add_admin', { p_email: email, p_password: password }, await prove(proof)),
   remove: async (email) => rpc('remove_admin', { p_email: email }, await adminToken()),
+  handOver: async (proof, email) => rpc('hand_over', { p_email: email }, await prove(proof)),
 };
 
 // --- Guests ---

@@ -11,8 +11,9 @@ create schema album;
 
 create table album.admins (
   user_id uuid primary key references auth.users (id) on delete cascade,
-  main boolean not null default false -- the first one, who adds and removes the others
+  main boolean not null default false -- adds and removes the others; the first one, until the role is handed over
 );
+create unique index on album.admins (main) where main; -- never two at a time
 create table album.albums (
   id text primary key default encode(extensions.gen_random_bytes(12), 'hex'),
   name text not null check (char_length(name) between 1 and 80),
@@ -74,6 +75,16 @@ begin
   perform album.require_admin();
   if not (select main from album.admins where user_id = auth.uid()) then
     raise insufficient_privilege using message = 'Nemate pristup.';
+  end if;
+end $$;
+
+-- For what cannot be undone: a computer left signed in is not enough, the password must have been typed just now.
+create function album.require_password() returns void
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from jsonb_array_elements(auth.jwt() -> 'amr') as a
+      where a ->> 'method' = 'password' and (a ->> 'timestamp')::bigint > extract(epoch from now()) - 300) then
+    raise exception 'Upišite ponovno svoju lozinku.';
   end if;
 end $$;
 
@@ -258,11 +269,7 @@ declare
   address text := lower(trim(p_email));
 begin
   perform album.require_main();
-  -- A computer left signed in is not enough, the password must have been typed just now.
-  if not exists (select 1 from jsonb_array_elements(auth.jwt() -> 'amr') as a
-      where a ->> 'method' = 'password' and (a ->> 'timestamp')::bigint > extract(epoch from now()) - 300) then
-    raise exception 'Upišite ponovno svoju lozinku.';
-  end if;
+  perform album.require_password();
   if coalesce(address, '') !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$' or char_length(address) > 254 then
     raise exception 'E-mail nije ispravan.';
   end if;
@@ -288,6 +295,19 @@ begin
   delete from auth.users u using album.admins a where a.user_id = u.id and not a.main and u.email = p_email;
 end $$;
 
+-- The main organizer becomes one of the others. The new one must have signed in before, so that the role never goes to
+-- an account nobody can open.
+create function public.album_hand_over(p_email text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform album.require_main();
+  perform album.require_password();
+  update album.admins set main = false where main;
+  update album.admins a set main = true from auth.users u
+    where u.id = a.user_id and u.email = p_email and u.last_sign_in_at is not null;
+  if not found then raise exception 'Ulogu možete predati tek kad se taj administrator prvi put prijavi.'; end if;
+end $$;
+
 -- --- Who may call what ---
 
 revoke all on all tables in schema album from public, anon, authenticated;
@@ -299,11 +319,13 @@ grant execute on function album.is_admin() to authenticated;
 revoke execute on function public.album_join(text, text, text), public.album_add_photo(text, text, text),
   public.album_get(text, timestamptz), public.album_list(), public.album_save(text, text, text, date, boolean),
   public.album_set_cover(text, text), public.album_delete_photos(text, text[]), public.album_delete(text),
-  public.album_sweep(), public.album_admins(), public.album_add_admin(text, text), public.album_remove_admin(text)
+  public.album_sweep(), public.album_admins(), public.album_add_admin(text, text), public.album_remove_admin(text),
+  public.album_hand_over(text)
   from public, anon, authenticated;
 grant execute on function public.album_join(text, text, text), public.album_add_photo(text, text, text),
   public.album_get(text, timestamptz) to anon, authenticated;
 grant execute on function public.album_list(), public.album_save(text, text, text, date, boolean),
   public.album_set_cover(text, text), public.album_delete_photos(text, text[]), public.album_delete(text),
-  public.album_sweep(), public.album_admins(), public.album_add_admin(text, text), public.album_remove_admin(text)
+  public.album_sweep(), public.album_admins(), public.album_add_admin(text, text), public.album_remove_admin(text),
+  public.album_hand_over(text)
   to authenticated;

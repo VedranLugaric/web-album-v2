@@ -1,10 +1,10 @@
-import real from './backend.js?v=bfb23dcd';
-import * as demo from './backend-demo.js?v=bfb23dcd';
-import { $, button, couple, make, script, tile } from './dom.js?v=bfb23dcd';
-import { newPhoto, randomKey, retry, sendPhoto } from './photo.js?v=bfb23dcd';
-import { makePicker } from './picker.js?v=bfb23dcd';
-import { cleanName, dateText, photoCount, ratio, signedBy } from './text.js?v=bfb23dcd';
-import { makeViewer } from './viewer.js?v=bfb23dcd';
+import real from './backend.js?v=b1db2992';
+import * as demo from './backend-demo.js?v=b1db2992';
+import { $, button, couple, make, script, tile } from './dom.js?v=b1db2992';
+import { newPhoto, randomKey, retry, sendPhoto, useFileChooser } from './photo.js?v=b1db2992';
+import { makePicker } from './picker.js?v=b1db2992';
+import { cleanName, dateText, photoCount, ratio, signedBy } from './text.js?v=b1db2992';
+import { makeViewer } from './viewer.js?v=b1db2992';
 
 const albumId = location.hash.slice(1);
 const backend = albumId === 'primjer' ? demo : real;
@@ -249,7 +249,8 @@ function render() {
   const ok = total - failed.length;
   $('status').replaceChildren(...(ok ? [script('Hvala!'), ` Dodano: ${photoCount(ok)}.`] : []));
   if (!failed.length) return;
-  $('status').append(make('p', { className: 'error', textContent: `Nije poslano: ${photoCount(failed.length)}. ${failed[0].error}` }));
+  const why = [...new Set(failed.map((f) => f.error))].join(' ');
+  $('status').append(make('p', { className: 'error', textContent: `Nije poslano: ${photoCount(failed.length)}. ${why}` }));
   const again = failed.filter((f) => !f.permanent);
   if (again.length) $('status').append(button('Pokušaj ponovno', () => enqueue(again)));
 }
@@ -272,6 +273,7 @@ async function enqueue(items) {
       await send(item);
     } catch (err) {
       failed.push({ ...item, error: err.message, permanent: err.permanent });
+      if (err.unread) useFileChooser($('files'));
       joined = false; // another try introduces this device to the album again
     }
     sent++;

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import * as demo from '../docs/backend-demo.js';
 import config from '../docs/config.js';
+import { collect } from '../docs/photo.js';
 import { cleanName, dateText, fileSize, guestCount, photoCount, ratio, signatures, signedBy, splitNames } from '../docs/text.js';
 import { entryName } from '../docs/zip.js';
 import { stamped } from '../stamp.js';
@@ -35,6 +36,18 @@ test('guest names keep letters and emoji but nothing invisible, and cannot leave
     ['Ana Horvat', 'a b c', '👩‍🎨 Iva', 'čare', '']);
   assert.deepEqual(['Iva Marić', '../../x', 'a/b:c', '..', undefined].map((name, i) => entryName(i, name)),
     ['0001 Iva Marić', '0002 x', '0003 abc', '0004 gost', '0005 gost']);
+});
+
+test('a photo that the phone announces as longer than it is gets read up to its real end', async () => {
+  const real = Uint8Array.from({ length: 2_500_001 }, (_, i) => i % 251);
+  const announced = (size) => ({ slice: (from, to) => ({ arrayBuffer: async () => {
+    if (Math.min(to, size) > real.length) throw new Error('NotReadableError');
+    return real.slice(from, Math.min(to, size)).buffer;
+  } }) });
+  for (const size of [real.length, real.length + 1, 9_000_000]) {
+    assert.deepEqual(new Uint8Array(await (await collect(announced(size))).arrayBuffer()), real);
+  }
+  assert.equal((await collect(announced(0))).size, 0);
 });
 
 test('the pages allow only themselves and the configured database', () => {

@@ -1,5 +1,5 @@
 // The table card with the couple's names, the date and the QR code.
-import { dateText, splitNames } from './text.js?v=bfb23dcd';
+import { dateText, splitNames } from './text.js?v=b1db2992';
 import qrcode from './vendor/qrcode.js';
 
 const INK = '#1a1917';

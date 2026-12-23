@@ -16,8 +16,8 @@
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
   <link rel="preload" href="fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/ruthie.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=bfb23dcd">
-  <script type="module" src="index.js?v=bfb23dcd"></script>
+  <link rel="stylesheet" href="style.css?v=b1db2992">
+  <script type="module" src="index.js?v=b1db2992"></script>
 </head>
 <body>
   <main>
@@ -148,7 +148,7 @@
     <button id="two-step-close" type="button" class="underlined">Zatvori</button>
   </dialog>
 
-  <!-- "user" in the two forms below is there only to tell the browser whose password it is -->
+  <!-- "user" in the forms below is there only to tell the browser whose password it is -->
   <dialog id="password-dialog" class="sheet dark" aria-labelledby="password-title">
     <form id="password-form" class="panel">
       <h2 id="password-title">Nova <em>lozinka</em>.</h2>
@@ -170,10 +170,28 @@
     <button id="password-close" type="button" class="underlined">Zatvori</button>
   </dialog>
 
+  <!-- opened from the one after it, see openDialog -->
+  <dialog id="role-dialog" class="sheet dark" aria-labelledby="role-title">
+    <form id="role-form" class="panel">
+      <h2 id="role-title">Predaja <em>uloge</em>.</h2>
+      <p id="role-text" role="status"></p>
+      <div id="role-fields" class="fields">
+        <input name="user" type="email" autocomplete="username" hidden>
+        <label for="role-own">Vaša lozinka</label>
+        <input id="role-own" name="own" type="password" autocomplete="current-password" required>
+        <label for="role-code">Kod iz aplikacije na mobitelu</label>
+        <input id="role-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" title="Šest znamenki">
+        <p class="error" role="alert"></p>
+        <button class="primary">Predaj ulogu</button>
+      </div>
+    </form>
+    <button id="role-close" type="button" class="underlined">Zatvori</button>
+  </dialog>
+
   <dialog id="admins-dialog" class="sheet dark" aria-labelledby="admins-title">
     <form id="admins-form" class="panel">
       <h2 id="admins-title">Vaši <em>administratori</em>.</h2>
-      <p>Svaki od njih vidi, uređuje i briše sve albume. Dodajete ih i uklanjate samo vi.</p>
+      <p>Svaki od njih vidi, uređuje i briše sve albume. Dodajete ih i uklanjate samo vi, dok ulogu glavnog administratora ne predate nekome od njih.</p>
       <ul id="admins-list" class="admins"></ul>
       <p id="admins-done" role="status"></p>
       <input name="user" type="email" autocomplete="username" hidden>

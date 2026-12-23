@@ -110,7 +110,7 @@ describe('supabase', () => {
     for (const token of [undefined, fake.stranger]) {
       for (const [fn, body] of [['list', {}], ['sweep', {}], ['delete', { p_album: album }], ['set_cover', { p_album: album, p_photo: id }],
         ['delete_photos', { p_album: album, p_photos: [id] }], ['admins', {}], ['remove_admin', { p_email: 'a@example.com' }],
-        ['add_admin', { p_email: 'x@example.com', p_password: 'duga lozinka' }],
+        ['add_admin', { p_email: 'x@example.com', p_password: 'duga lozinka' }], ['hand_over', { p_email: 'a@example.com' }],
         ['save', { p_album: album, p_name: 'x', p_subtitle: '', p_date: null, p_open: true }]])
         assert.equal((await raw(`/rest/v1/rpc/album_${fn}`, token, { method: 'POST', body: JSON.stringify(body) })).status, 403, fn);
       for (const sql of ['select * from album.albums', 'select * from album.guests', 'delete from album.photos', 'update album.guests set name = $$x$$',
@@ -279,6 +279,41 @@ describe('supabase', () => {
     assert.equal((await raw('/rest/v1/rpc/album_list', ana, { method: 'POST', body: '{}' })).status, 403);
     await assert.rejects(login('ana@example.com', 'Anina nova lozinka'), { message: 'Pogrešan e-mail ili lozinka.' });
     assert.equal((await fake.db.query('select 1 from auth.identities')).rows.length, 0);
+  });
+
+  test('the main organizer hands the role over to one of the others and becomes one of them', async () => {
+    const [me, ana] = [{ email: 'a@example.com', password: 'test-lozinka' }, { email: 'ana@example.com', password: 'duga lozinka' }];
+    const [mine, hers] = [me, ana].map(({ email }) => [{ email, main: true }, { email: email === me.email ? ana.email : me.email, main: false }]);
+    await login();
+    const early = { message: /tek kad se taj administrator prvi put prijavi/ };
+    await assert.rejects(api.admins.handOver(me, ana.email), early); // there is no such organizer
+    await api.admins.add(me, ana.email, ana.password);
+    await assert.rejects(api.admins.handOver(me, ana.email), early);
+    await assert.rejects(fake.db.query('update album.admins set main = true'), { code: '23505' });
+    await login(ana.email, ana.password);
+    await assert.rejects(api.admins.handOver(ana, ana.email), { status: 403 });
+
+    await login();
+    await assert.rejects(api.admins.handOver({ ...me, password: 'kriva' }, ana.email), { message: 'Vaša lozinka nije točna.' });
+    const old = token();
+    fake.claims.get(old).amr[0].timestamp -= 600;
+    const body = JSON.stringify({ p_email: ana.email });
+    assert.equal((await (await raw('/rest/v1/rpc/album_hand_over', old, { method: 'POST', body })).json()).message, 'Upišite ponovno svoju lozinku.');
+    assert.deepEqual(await api.admins.list(), mine);
+
+    await api.admins.handOver(me, ana.email);
+    const { main, albums } = await api.listAlbums();
+    assert.equal(main, false);
+    assert.ok(albums.some((a) => a.id === album));
+    await assert.rejects(api.admins.list(), { status: 403 });
+    await assert.rejects(api.admins.remove(ana.email), { status: 403 });
+    await assert.rejects(api.admins.handOver(me, me.email), { status: 403 }); // nobody takes it back alone
+
+    await login(ana.email, ana.password);
+    assert.deepEqual(await api.admins.list(), hers);
+    await api.admins.handOver(ana, me.email);
+    await login();
+    await api.admins.remove(ana.email);
   });
 
   test('the organizer is signed out on request and after half a day without use', async () => {

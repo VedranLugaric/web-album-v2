@@ -18,7 +18,7 @@ export async function startFake(port = 0) {
     create schema auth; create schema storage;
     create table auth.users (instance_id uuid, id uuid primary key, aud text, role text, email text unique, encrypted_password text,
       email_confirmed_at timestamptz, confirmation_token text, recovery_token text, email_change_token_new text, email_change text,
-      raw_app_meta_data jsonb, raw_user_meta_data jsonb, created_at timestamptz, updated_at timestamptz);
+      raw_app_meta_data jsonb, raw_user_meta_data jsonb, last_sign_in_at timestamptz, created_at timestamptz, updated_at timestamptz);
     create table auth.identities (id uuid primary key default gen_random_uuid(), provider_id text not null, provider text not null,
       user_id uuid not null references auth.users on delete cascade, identity_data jsonb not null,
       last_sign_in_at timestamptz, created_at timestamptz, updated_at timestamptz, unique (provider_id, provider));
@@ -60,6 +60,7 @@ export async function startFake(port = 0) {
   async function signIn(sub) {
     const session = crypto.randomUUID();
     await db.query('insert into auth.sessions values ($1, $2)', [session, sub]);
+    await db.query('update auth.users set last_sign_in_at = now() where id = $1', [sub]);
     return grant({ sub, session_id: session, aal: 'aal1', amr: [{ method: 'password', timestamp: Math.floor(Date.now() / 1000) }] });
   }
   const knows = async (email, password) => (await db.query(

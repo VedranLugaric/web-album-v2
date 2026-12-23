@@ -53,7 +53,12 @@ Ako mobitel izgubite, u Supabaseu otvorite Authentication > Users > svoj korisni
 
 **Promjena lozinke** traži sadašnju lozinku i odjavljuje sve ostale uređaje. Pod **Administratori** glavni administrator
 dodaje i uklanja druge. Svaki od njih vidi, uređuje i briše sve albume. Prijavljuje se svojim e-mailom i početnom lozinkom,
-a lozinku poslije može promijeniti. Ako je zaboravi, uklonite ga i dodajte ponovno.
+a lozinku poslije može promijeniti. Ako je zaboravi, uklonite ga i dodajte ponovno. Glavni administrator svoju ulogu može
+predati drugome koji se već barem jednom prijavio. Taj odmah postaje glavni, a dotadašnji glavni ostaje običan administrator.
+Ako novi glavni izgubi pristup, ulogu vratite u Supabaseovu SQL Editoru, sa svojim e-mailom:
+
+    update album.admins set main = false;
+    update album.admins set main = true where user_id = (select id from auth.users where email = 'vi@example.com');
 
 **Slika uz poveznicu** (WhatsApp i slično) zajednička je svim albumima: `docs/img/og.jpg`. GitHub Pages svima šalje istu
 stranicu, a dio adrese iza `#` ostaje u pregledniku, pa se ne zna o kojem je albumu riječ. Punu adresu te slike u
