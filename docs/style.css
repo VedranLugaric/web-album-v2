@@ -35,7 +35,7 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 html, body { overflow-x: hidden; overflow-x: clip; } /* the arches are wider than the page; hidden is for Safari before 16 */
 body {
   margin: 0;
@@ -77,11 +77,12 @@ button, .button {
   text-transform: uppercase;
   text-decoration: none;
   cursor: pointer;
-  transition: color .25s var(--ease), background-color .25s var(--ease), border-color .25s var(--ease);
+  transition: color .25s var(--ease), background-color .25s var(--ease), border-color .25s var(--ease), opacity .25s var(--ease);
 }
 .primary { background: var(--ink); border-color: var(--ink); color: var(--cream); }
 .dark .primary { background: var(--cream); border-color: var(--cream); color: var(--ink); }
 .underlined { padding: 0 8px; border-width: 0 0 1px; }
+button:active, .button:active, .wedding:active { opacity: .6; }
 button:disabled { opacity: .4; cursor: default; }
 @media (hover: hover) {
   button:hover:enabled, .button:hover { background: var(--title); color: var(--paper); }
@@ -105,11 +106,21 @@ button:disabled { opacity: .4; cursor: default; }
 .hero::after { bottom: calc(var(--swell) * -1); }
 .closing::before { top: calc(var(--swell) * -1); }
 .backdrop { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .24; pointer-events: none; }
+.fades { transition: opacity .8s var(--ease); }
+.fades:not(.loaded) { opacity: 0; transition: none; }
 .hero .backdrop { -webkit-mask-image: linear-gradient(#000 40%, transparent calc(100% - var(--swell))); mask-image: linear-gradient(#000 40%, transparent calc(100% - var(--swell))); }
 .closing .backdrop { height: 70%; -webkit-mask-image: radial-gradient(closest-side, #000 20%, transparent); mask-image: radial-gradient(closest-side, #000 20%, transparent); }
 
-@keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+/* Nothing just pops up: what appears fades in, what comes from an edge slides in. See also glide in dom.js. */
+@keyframes rise { from { opacity: 0; translate: 0 16px; } }
 @keyframes appear { from { opacity: 0; } }
+@keyframes unfold { from { opacity: 0; translate: 0 -8px; } }
+@keyframes darken { from { background-color: transparent; } }
+@keyframes lift { from { translate: 0 100%; } }
+.missing, .intro, .by, .leave .button, .lobby, .tools, .chosen, .fields, .guest, .error, .status > * { animation: appear .6s var(--ease); }
+.ghost, .ghost * { animation: none !important; }
+body > .ghost { z-index: 3; }
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } } /* from page to page */
 
 /* --- Album --- */
 
@@ -134,9 +145,8 @@ button:disabled { opacity: .4; cursor: default; }
 .intro .by { justify-self: center; width: min(100%, 320px); }
 .columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: start; gap: 8px; }
 .column { display: grid; gap: 8px; }
-.tile { display: block; width: 100%; min-height: 0; padding: 0; border: 0; background: rgb(53 51 47 / .12); }
-.tile img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .8s var(--ease); }
-.tile img.loaded { opacity: 1; }
+.tile, .tile:hover:enabled { display: block; width: 100%; min-height: 0; padding: 0; border: 0; background: rgb(53 51 47 / .12); }
+.tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 .closing { gap: 24px; padding: calc(var(--swell) + 72px) 16px 144px; }
 .closing h2 { max-width: 12em; }
@@ -149,6 +159,7 @@ button:disabled { opacity: .4; cursor: default; }
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
   background: var(--paper);
   border-top: 1px solid var(--line);
+  animation: lift .8s var(--ease);
 }
 .upload-bar label { display: flex; width: 100%; min-height: 56px; font-size: 16px; }
 input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
@@ -160,14 +171,31 @@ input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .status em { margin-right: 4px; font-size: 32px; }
 progress { display: block; width: 100%; height: 2px; margin-bottom: 12px; border: 0; background: var(--line); -webkit-appearance: none; appearance: none; }
 progress::-webkit-progress-bar { background: transparent; }
-progress::-webkit-progress-value { background: var(--title); }
-progress::-moz-progress-bar { background: var(--title); }
+progress::-webkit-progress-value { background: var(--title); transition: width .4s var(--ease); }
+progress::-moz-progress-bar { background: var(--title); transition: width .4s var(--ease); }
 
-dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; }
-.viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; }
-.ambient { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .16; }
-.stage { display: grid; place-items: center; padding: 12px 24px; container-type: size; touch-action: pan-y pinch-zoom; }
-.stage img {
+/* A closed dialog stays in sight until it has faded out, in browsers that can delay "display"; in others it is gone at once. */
+dialog {
+  position: fixed; z-index: 4; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+  transition: opacity .35s var(--ease), background-color .35s var(--ease), display .35s allow-discrete, overlay .35s allow-discrete;
+}
+dialog:not([open]) { opacity: 0; pointer-events: none; }
+dialog::backdrop { background: none; }
+.viewer { overflow: hidden; grid-template-rows: auto minmax(0, 1fr) auto; }
+.viewer[open] { display: grid; animation: darken .45s var(--ease); }
+.viewer:not([open]) { opacity: 1; background-color: transparent; } /* the photo goes back to its place, only the rest fades */
+.viewer-bar, .credit { transition: opacity .2s; }
+.viewer[open] :is(.viewer-bar, .credit, .ambient) { animation: appear .6s var(--ease); }
+.viewer:not([open]) :is(.viewer-bar, .credit, .ambient) { opacity: 0; }
+.ambient { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .6s var(--ease); }
+.ambient.lit { opacity: .16; }
+.stage { position: relative; touch-action: pan-y pinch-zoom; }
+.zoomed .stage { touch-action: auto; }
+.zoomed { overscroll-behavior-x: none; } /* at the edge of an enlarged photo the browser would go back */
+.strip { position: absolute; inset: 0; will-change: transform; }
+.slide { position: absolute; top: 0; bottom: 0; left: calc(var(--at) * 100%); display: grid; grid-template-rows: minmax(0, 1fr) auto; width: 100%; }
+.mat { display: grid; place-items: center; padding: 12px 24px; container-type: size; }
+.photo {
   width: min(100cqw, 100cqh * var(--w) / var(--h), var(--w) * 1px);
   aspect-ratio: var(--w) / var(--h);
   max-width: 100%;
@@ -176,6 +204,7 @@ dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin
   outline: 1px solid var(--line);
   outline-offset: 8px;
 }
+.photo img { display: block; width: 100%; height: 100%; transition-duration: .4s; }
 .viewer-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 16px; }
 .viewer-bar:last-child { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
 .viewer-bar button, .viewer-bar .button { padding: 0 4px; border: 0; font-size: 14px; }
@@ -234,7 +263,8 @@ html:has(.by.open) { scroll-behavior: smooth; }
 }
 .by button em { flex: 1; min-width: 0; overflow: hidden; padding: 0 8px; color: var(--title); font-size: 32px; line-height: 46px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .count { color: var(--muted); font: 14px Figtree, sans-serif; font-variant-numeric: tabular-nums; }
-.people { position: absolute; top: calc(100% + 8px); width: 100%; max-height: min(400px, 60vh); overflow-y: auto; overscroll-behavior: contain; scroll-margin: 16px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; border: 1px solid var(--line); background: var(--paper); box-shadow: 0 16px 40px -12px rgb(20 20 20 / .4); animation: appear .25s; }
+.people { position: absolute; z-index: 3; top: calc(100% + 8px); width: 100%; max-height: min(400px, 60vh); overflow-y: auto; overscroll-behavior: contain; scroll-margin: 16px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; border: 1px solid var(--line); background: var(--paper); box-shadow: 0 16px 40px -12px rgb(20 20 20 / .4); animation: unfold .35s var(--ease); transition: opacity .2s, translate .2s, display .2s allow-discrete; }
+.people[hidden] { opacity: 0; translate: 0 -8px; pointer-events: none; }
 .people label { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 8px 16px; color: var(--title); font: 22px/1.1 var(--serif); overflow-wrap: anywhere; }
 .people label + label { border-top: 1px solid var(--line); }
 .people input { position: absolute; inset: 0; height: 100%; min-height: 0; border: 0; cursor: pointer; } /* the whole row */
@@ -242,7 +272,7 @@ html:has(.by.open) { scroll-behavior: smooth; }
 .people :checked + span { font: 400 32px/.8 var(--script); }
 .check { display: inline-flex; align-items: center; gap: 12px; min-height: 48px; color: var(--title); cursor: pointer; }
 .panel .check { font-size: 16px; text-transform: none; }
-input[type=checkbox] { flex: none; width: 24px; height: 24px; margin: 0; border: 1px solid var(--title); border-radius: 0; background: transparent center / 16px no-repeat; cursor: pointer; -webkit-appearance: none; appearance: none; }
+input[type=checkbox] { flex: none; width: 24px; height: 24px; margin: 0; border: 1px solid var(--title); border-radius: 0; background: transparent center / 16px no-repeat; cursor: pointer; transition: background-color .25s; -webkit-appearance: none; appearance: none; }
 input[type=checkbox]:checked { background-color: var(--cream); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23141414' stroke-width='2'%3E%3Cpath d='m2 8.5 4 4 8-9'/%3E%3C/svg%3E"); }
 input[type=checkbox]:indeterminate { background-image: linear-gradient(var(--title), var(--title)); background-size: 12px 2px; }
 
@@ -252,7 +282,7 @@ input[type=checkbox]:indeterminate { background-image: linear-gradient(var(--tit
 .desk.opened .side { display: none; }
 .albums { display: grid; gap: 4px; margin: 0 -8px; }
 .albums p { padding: 8px; }
-.wedding { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-content: center; column-gap: 16px; padding: 8px; text-decoration: none; transition: background-color .25s var(--ease); }
+.wedding { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-content: center; column-gap: 16px; padding: 8px; text-decoration: none; transition: background-color .25s var(--ease), opacity .25s var(--ease); }
 .wedding img { grid-row: 1 / span 3; width: 88px; height: 88px; object-fit: cover; }
 .wedding .names { align-self: end; margin-bottom: 4px; color: var(--title); font: 26px/1.1 var(--serif); overflow-wrap: anywhere; }
 .wedding .soft:last-child { align-self: start; }
@@ -282,16 +312,27 @@ input[type=checkbox]:indeterminate { background-image: linear-gradient(var(--tit
 .contact { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(96px, 26vw, 176px), 1fr)); gap: 16px 12px; }
 .frame { position: relative; display: grid; gap: 4px; min-width: 0; }
 .frame .tile { aspect-ratio: 1; }
-.frame:has(:checked) .tile { outline: 2px solid var(--title); outline-offset: 2px; }
+@keyframes choose { from { outline-color: transparent; } }
+.frame:has(:checked) .tile { outline: 2px solid var(--title); outline-offset: 2px; animation: choose .25s; }
 .frame figcaption { display: grid; min-width: 0; font-size: 14px; line-height: 1.4; }
 .frame figcaption span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .frame figcaption span:first-child { flex: none; color: var(--muted); }
 .mark { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
 .mark input:not(:checked) { border-color: #fff; background-color: rgb(20 20 20 / .5); }
-.problem { position: fixed; z-index: 3; inset: auto 16px 16px; max-width: 480px; margin-inline: auto; padding: 16px; background: #96302a; color: #fff; text-align: center; }
+.problem { position: fixed; z-index: 3; inset: auto 16px 16px; max-width: 480px; margin-inline: auto; padding: 16px; background: #96302a; color: #fff; text-align: center; animation: rise .6s var(--ease); }
 .problem:empty { display: none; }
 
-.sheet[open] { display: grid; justify-items: center; align-content: safe center; gap: 16px; padding: 24px 16px; overflow-y: auto; }
+.sheet { justify-items: center; align-content: safe center; gap: 16px; padding: 24px 16px; overflow-y: auto; }
+.sheet[open] { display: grid; animation: appear .35s var(--ease); }
+.sheet[open] > * { animation: rise .6s var(--ease); }
+/* A question lies over what it asks about. */
+.ask { gap: 8px; width: min(100vw - 32px, 420px); height: fit-content; margin: auto; padding: 24px; border: 1px solid var(--line); }
+.ask[open] { display: grid; animation: rise .45s var(--ease); }
+.ask::backdrop { background: rgb(20 20 20 / .7); animation: appear .35s var(--ease); transition: opacity .35s var(--ease), display .35s allow-discrete, overlay .35s allow-discrete; }
+.ask:not([open])::backdrop { opacity: 0; }
+.ask p:first-child { color: var(--title); font: 24px/1.25 var(--serif); overflow-wrap: anywhere; }
+.ask .actions { margin-top: 16px; }
+.ask .actions > * { flex: 1; }
 .sheet .panel { margin: 0; }
 .sheet .print { width: min(100% - 16px, 340px, (100dvh - 320px) * 1748 / 2480); }
 .sheet .print > * { height: auto; }

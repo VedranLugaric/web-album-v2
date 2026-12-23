@@ -35,6 +35,11 @@ export function signatures({ photos, guests }) {
 }
 export const signedBy = ({ photos, guests }, name) => photos.filter((p) => !name || guests[p.guest] === name);
 
+// Where a swipe leads: 1 to the next photo, -1 to the previous one, 0 back. x is how far the finger has moved the photo, in
+// pixels, and speed how fast it let go of it, in pixels per millisecond. A quick flick is enough, a slow move must be longer.
+export const swiped = (x, speed, width) =>
+  ((Math.abs(speed) > 0.3 ? x * speed > 0 : Math.abs(x) > width / 3) ? -Math.sign(x) : 0);
+
 // A guest's name as it is stored: no invisible characters that could pass for someone else's name, single spaces.
 export const cleanName = (text) =>
   String(text ?? '').normalize('NFC').replace(/(?!\u200d)[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim();

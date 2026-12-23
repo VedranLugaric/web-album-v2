@@ -1,10 +1,10 @@
-import real from './backend.js?v=b1db2992';
-import * as demo from './backend-demo.js?v=b1db2992';
-import { $, button, couple, make, script, tile } from './dom.js?v=b1db2992';
-import { newPhoto, randomKey, retry, sendPhoto, useFileChooser } from './photo.js?v=b1db2992';
-import { makePicker } from './picker.js?v=b1db2992';
-import { cleanName, dateText, photoCount, ratio, signedBy } from './text.js?v=b1db2992';
-import { makeViewer } from './viewer.js?v=b1db2992';
+import real from './backend.js?v=21886ede';
+import * as demo from './backend-demo.js?v=21886ede';
+import { $, ask, button, couple, extend, fadeIn, glide, make, say, script, tile } from './dom.js?v=21886ede';
+import { newPhoto, randomKey, retry, sendPhoto, useFileChooser } from './photo.js?v=21886ede';
+import { makePicker } from './picker.js?v=21886ede';
+import { cleanName, dateText, photoCount, ratio, signedBy } from './text.js?v=21886ede';
+import { makeViewer } from './viewer.js?v=21886ede';
 
 const albumId = location.hash.slice(1);
 const backend = albumId === 'primjer' ? demo : real;
@@ -29,9 +29,9 @@ function showOpening({ name, subtitle, date, cover, open }) {
     : 'Pogledajte trenutke koje su uhvatili gosti.';
   $('date').textContent = dateText(date);
   $('signature').textContent = [name, dateText(date)].filter(Boolean).join(', ');
-  $('cover').src = cover ? src(cover, 'view') : 'img/cover.jpg';
+  fadeIn($('cover'), cover ? src(cover, 'view') : 'img/cover.jpg');
   for (const el of document.querySelectorAll('.backdrop')) {
-    el.src = cover ? src(cover, 'thumb') : 'img/cover.jpg';
+    fadeIn(el, cover ? src(cover, 'thumb') : 'img/cover.jpg');
     el.hidden = false;
   }
 }
@@ -82,17 +82,21 @@ function showPhotos() {
   const list = signedBy(album, picker.value);
   const wanted = new Set(list.map((p) => p.id));
   const gone = [...tiles.keys()].filter((id) => !wanted.has(id));
-  for (const id of gone) {
-    tiles.get(id).remove();
-    tiles.delete(id);
-  }
   const fresh = list.filter((p) => !tiles.has(p.id));
   // Someone in the middle of the gallery must not lose their place, so there new photos only go on top.
   const among = $('columns').getBoundingClientRect().top < 0 || document.activeElement.matches('.tile');
   const same = by === picker.value;
   by = picker.value;
-  if (same && among && tiles.size) place(fresh.reverse(), true);
-  else if (!same || fresh.length || gone.length) layout();
+  if (!same || fresh.length || gone.length) {
+    glide($('columns'), () => {
+      for (const id of gone) {
+        tiles.get(id).remove();
+        tiles.delete(id);
+      }
+      if (same && among && tiles.size) place(fresh.reverse(), true);
+      else layout();
+    }, { parts: () => [...tiles.values(), $('closing')], asked: !same });
+  }
   for (const { id, guest } of list) {
     tiles.get(id).firstChild.alt = ['Otvori sliku', album.guests[guest]].filter(Boolean).join(', foto by ');
   }
@@ -101,12 +105,12 @@ function showPhotos() {
 const picker = makePicker($('by'), showPhotos);
 
 // The organizer's tools in the viewer.
-const change = (question, work) => async (id) => {
-  if (!confirm(question)) return false;
+const change = (question, yes, work) => async (id) => {
+  if (!await ask(question, yes)) return false;
   try {
     await work(id);
   } catch (err) {
-    alert(err.status ? err.message : 'Nema veze sa serverom.');
+    await ask(err.status ? err.message : 'Nema veze sa serverom.');
     return false;
   }
   await refresh().catch(() => {});
@@ -114,9 +118,10 @@ const change = (question, work) => async (id) => {
 const viewer = makeViewer({
   url: src,
   saveUrl: (id, name) => backend.downloadUrl(albumId, id, name),
+  tileOf: (id) => tiles.get(id),
   tools: {
-    Naslovna: change('Postaviti ovu sliku na naslovnicu albuma?', (id) => backend.setCover(albumId, id)),
-    Obriši: change('Trajno obrisati ovu sliku?', (id) => backend.deletePhotos(albumId, [id])),
+    Naslovna: change('Postaviti ovu sliku na naslovnicu albuma?', 'Postavi', (id) => backend.setCover(albumId, id)),
+    Obriši: change('Trajno obrisati ovu sliku?', 'Obriši', (id) => backend.deletePhotos(albumId, [id])),
   },
 });
 
@@ -133,12 +138,12 @@ async function refresh() {
   $('bar').hidden = !album.open && !total && !me; // a name can still be changed after the album is closed
 
   const { photos } = album;
-  $('headline').replaceChildren(...(photos.length || !album.open
+  say($('headline'), ...(photos.length || !album.open
     ? ['Trenuci koje ste ', script('uhvatili'), '.'] : ['Vaša ', script('slika'), ' može biti prva.']));
-  $('count').textContent = [
+  say($('count'), [
     photos.length ? `${photoCount(photos.length)}.` : album.open ? 'Odaberite je iz mobitela i vidjet će je svi gosti.' : 'Još nema slika.',
     album.open ? photos.length && 'Nove stižu same, čim ih netko doda.' : 'Dodavanje slika je završeno.',
-  ].filter(Boolean).join(' ');
+  ].filter(Boolean).join(' '));
   $('by').hidden = !photos.length;
   picker.fill(album);
   showPhotos();
@@ -237,7 +242,8 @@ async function send(item) {
   await sendPhoto(backend, albumId, item, me.secret);
 }
 
-function render() {
+const render = () => extend($('bar'), tell, true);
+function tell() {
   $('progress').hidden = !running;
   $('progress').max = total;
   $('progress').value = sent;
@@ -247,7 +253,7 @@ function render() {
     return;
   }
   const ok = total - failed.length;
-  $('status').replaceChildren(...(ok ? [script('Hvala!'), ` Dodano: ${photoCount(ok)}.`] : []));
+  $('status').replaceChildren(...(ok ? [make('span', {}, script('Hvala!'), ` Dodano: ${photoCount(ok)}.`)] : []));
   if (!failed.length) return;
   const why = [...new Set(failed.map((f) => f.error))].join(' ');
   $('status').append(make('p', { className: 'error', textContent: `Nije poslano: ${photoCount(failed.length)}. ${why}` }));

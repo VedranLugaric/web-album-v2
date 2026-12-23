@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import * as demo from '../docs/backend-demo.js';
 import config from '../docs/config.js';
 import { collect } from '../docs/photo.js';
-import { cleanName, dateText, fileSize, guestCount, photoCount, ratio, signatures, signedBy, splitNames } from '../docs/text.js';
+import { cleanName, dateText, fileSize, guestCount, photoCount, ratio, signatures, signedBy, splitNames, swiped } from '../docs/text.js';
 import { entryName } from '../docs/zip.js';
 import { stamped } from '../stamp.js';
 
@@ -50,6 +50,14 @@ test('a photo that the phone announces as longer than it is gets read up to its 
   assert.equal((await collect(announced(0))).size, 0);
 });
 
+test('a photo goes on after a flick or a third of the way, and stays when the finger changes its mind', () => {
+  assert.equal(swiped(-140, 0, 390), 1);
+  assert.equal(swiped(140, 0, 390), -1);
+  assert.equal(swiped(-120, 0, 390), 0);
+  assert.equal(swiped(-30, -0.5, 390), 1);
+  assert.equal(swiped(-200, 0.5, 390), 0);
+});
+
 test('the pages allow only themselves and the configured database', () => {
   for (const page of ['index.html', 'album.html']) {
     const html = read(page);
@@ -57,7 +65,7 @@ test('the pages allow only themselves and the configured database', () => {
     assert.ok(policy.startsWith("default-src 'none'"));
     assert.deepEqual([...new Set(policy.match(/https?:[^ ;]+/g))], [config.url], page);
     assert.doesNotMatch(policy, /unsafe|\*/);
-    assert.doesNotMatch(html, / style=| on\w+=|<script(?! type="module" src=)/, page); // the policy would block these
+    assert.doesNotMatch(html, / style=| on\w+=|<script(?! (type="module" )?src=)/, page); // the policy would block these
   }
 });
 

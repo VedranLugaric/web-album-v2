@@ -1,10 +1,10 @@
-import backend from './backend.js?v=b1db2992';
-import { drawCard, drawQr } from './card.js?v=b1db2992';
-import { $, button, couple, make, openDialog, tile } from './dom.js?v=b1db2992';
-import { newPhoto, sendPhoto, useFileChooser } from './photo.js?v=b1db2992';
-import { makePicker } from './picker.js?v=b1db2992';
-import { dateText, fileSize, guestCount, photoCount, signatures, signedBy } from './text.js?v=b1db2992';
-import { makeViewer } from './viewer.js?v=b1db2992';
+import backend from './backend.js?v=21886ede';
+import { drawCard, drawQr } from './card.js?v=21886ede';
+import { $, animate, ask, button, couple, extend, fadeIn, glide, leave, make, openDialog, say, tile } from './dom.js?v=21886ede';
+import { newPhoto, sendPhoto, useFileChooser } from './photo.js?v=21886ede';
+import { makePicker } from './picker.js?v=21886ede';
+import { dateText, fileSize, guestCount, photoCount, signatures, signedBy } from './text.js?v=21886ede';
+import { makeViewer } from './viewer.js?v=21886ede';
 
 const wide = matchMedia('(min-width: 1000px)'); // the list and the opened album are then side by side
 let albums = []; // newest first
@@ -24,7 +24,11 @@ async function run(el, work) {
   } catch (err) {
     report(err);
   }
+  free(el);
+}
+function free(el) {
   el.disabled = false;
+  if (document.activeElement === document.body) el.focus({ preventScroll: true }); // it was lost while the button was off
 }
 const onClick = (id, work) => { $(id).onclick = () => run($(id), work); };
 
@@ -33,6 +37,7 @@ const onClick = (id, work) => { $(id).onclick = () => run($(id), work); };
 function showLobby() {
   $('loading').hidden = $('desk').hidden = true;
   $('lobby').hidden = false;
+  $('albums').replaceChildren();
   folder = null;
 }
 $('email-field').hidden = !backend.loginNeedsEmail;
@@ -53,8 +58,6 @@ $('login').addEventListener('submit', async (e) => {
   try {
     if (secondStep) await backend.confirmLogin($('code').value);
     else if (!await backend.login($('email').value, $('password').value)) return askCode(true);
-    $('login').reset();
-    askCode(false);
     await load();
   } catch (err) {
     $('login-error').textContent = explain(err);
@@ -68,24 +71,46 @@ onClick('logout', async () => {
 
 // --- List of albums ---
 
-const cover = (album, size) => (album.cover ? backend.photoUrl(album.id, album.cover, size) : 'img/cover.jpg');
-
-function row(album) {
-  const link = make('a', { className: 'wedding', href: `#${album.id}` },
-    make('img', { alt: '', loading: 'lazy', src: cover(album, 'thumb') }),
-    make('span', { className: 'names', textContent: album.name }),
-    make('span', { className: 'soft', textContent: dateText(album.date) }),
-    make('span', { className: 'soft', textContent: album.count ? photoCount(album.count) : 'Još nema slika' }));
-  if (album.id === folder?.id) link.setAttribute('aria-current', 'page');
-  return link;
+// Only what is new or removed touches the page, so a refresh does not disturb what is being looked at.
+function put(box, next, asked) {
+  if (box.childElementCount === next.length && next.every((el, i) => box.children[i] === el)) return;
+  const wanted = new Set(next);
+  glide(box, () => {
+    for (const el of [...box.children]) if (!wanted.has(el)) el.remove();
+    next.forEach((el, i) => { if (box.children[i] !== el) box.insertBefore(el, box.children[i] ?? null); });
+  }, { asked });
 }
 
-const renderList = () => $('albums').replaceChildren(...(albums.length ? albums.map(row)
-  : [make('p', { className: 'soft', textContent: 'Još nema albuma. Prvi možete napraviti odmah.' })]));
+const cover = (album, size) => (album.cover ? backend.photoUrl(album.id, album.cover, size) : 'img/cover.jpg');
+
+const rows = new Map();
+function row(album) {
+  const { id } = album;
+  if (!rows.has(id)) {
+    rows.set(id, make('a', { className: 'wedding', href: `#${id}` }, make('img', { alt: '', loading: 'lazy' }),
+      make('span', { className: 'names' }), make('span', { className: 'soft' }), make('span', { className: 'soft' })));
+  }
+  const el = rows.get(id);
+  const [img, name, date, count] = el.children;
+  fadeIn(img, cover(album, 'thumb'));
+  name.textContent = album.name;
+  date.textContent = dateText(album.date);
+  count.textContent = album.count ? photoCount(album.count) : 'Još nema slika';
+  if (id === folder?.id) el.setAttribute('aria-current', 'page');
+  else el.removeAttribute('aria-current');
+  return el;
+}
+const none = make('p', { className: 'soft', textContent: 'Još nema albuma. Prvi možete napraviti odmah.' });
+const renderList = () => put($('albums'), albums.length ? albums.map(row) : [none], true);
 
 async function load() {
   const { used, limit, albums: list, main } = await backend.listAlbums();
   albums = list;
+  if (!$('lobby').hidden) {
+    leave($('lobby'));
+    $('login').reset();
+    askCode(false);
+  } else if ($('desk').hidden) animate($('desk'), { opacity: [0, 1] }, 600);
   $('loading').hidden = $('lobby').hidden = true;
   $('desk').hidden = false;
   $('admins').hidden = !main;
@@ -106,14 +131,17 @@ async function openFolder() {
   const found = albums.find((a) => a.id === id);
   if (id && !found) history.replaceState(history.state, '', './'); // it has been deleted
   const album = found ?? (wide.matches ? albums[0] : null);
+  const other = album?.id !== folder?.id;
+  if (other && $('albums').childElementCount) leave(folder ? $('folder') : $('side')); // not when the page has just been opened
   $('desk').classList.toggle('opened', Boolean(album));
   $('folder').hidden = !album;
-  if (album?.id !== folder?.id) {
+  if (other) {
     chosen.clear();
     cells.clear();
     picker.reset();
     $('contact').replaceChildren();
     scrollTo(0, 0);
+    animate(album ? $('folder') : $('side'), { opacity: [0, 1] }, 600);
   }
   const { photos = [], guests = null } = album && album.id === folder?.id ? folder : {}; // no guests: not loaded yet
   folder = album ? { ...album, photos, guests } : null;
@@ -149,15 +177,15 @@ function renderFolder() {
   $('folder-date').textContent = dateText(date);
   $('folder-name').replaceChildren(...couple(name));
   $('folder-subtitle').textContent = subtitle;
-  if ($('folder-cover').getAttribute('src') !== cover(folder, 'view')) $('folder-cover').src = cover(folder, 'view');
+  fadeIn($('folder-cover'), cover(folder, 'view'));
   $('open').href = `album.html#${id}`;
-  $('save-all').hidden = $('tools').hidden = !photos.length;
-  $('folder-count').textContent = '';
-  if (!guests) return;
-  $('folder-count').textContent = [
+  $('save-all').hidden = !(guests ? photos.length : folder.count);
+  $('tools').hidden = !photos.length;
+  if (!guests) return $('folder-count').replaceChildren('\u00a0'); // keeps the line until they are known
+  say($('folder-count'), [
     photos.length ? `${photoCount(photos.length)}, ${guestCount(signatures(folder).size)}.` : 'Još nema slika.',
     open ? !photos.length && 'Gosti ih dodaju čim skeniraju QR kod.' : 'Dodavanje slika je zatvoreno.',
-  ].filter(Boolean).join(' ');
+  ].filter(Boolean).join(' '));
 
   const known = new Set(photos.map((p) => p.id));
   for (const id of chosen) if (!known.has(id)) chosen.delete(id);
@@ -183,13 +211,9 @@ function cell({ id, guest }) {
   return el;
 }
 
-// Only new and removed photos touch the page, so a refresh does not disturb the one being looked at.
-function renderPhotos() {
+function renderPhotos(asked) {
   const shown = visible();
-  const next = shown.map(cell);
-  const wanted = new Set(next);
-  for (const el of [...$('contact').children]) if (!wanted.has(el)) el.remove();
-  next.forEach((el, i) => { if ($('contact').children[i] !== el) $('contact').insertBefore(el, $('contact').children[i] ?? null); });
+  put($('contact'), shown.map(cell), asked);
   viewer.update({ photos: shown, guests: folder.guests, admin: true });
   renderTools();
 }
@@ -197,13 +221,16 @@ function renderPhotos() {
 function renderTools() {
   const shown = visible();
   for (const { id } of shown) cells.get(id).children[1].firstChild.checked = chosen.has(id);
-  $('chosen').hidden = !chosen.size;
+  if ($('chosen').hidden === chosen.size > 0) { // on a phone the buttons take a line of their own
+    const change = () => { $('chosen').hidden = !chosen.size; };
+    glide($('contact'), () => extend($('tools'), change), { parts: () => [$('contact')] });
+  }
   $('chosen-count').textContent = chosen.size ? `Odabrano: ${photoCount(chosen.size)}` : 'Odaberi sve';
-  $('cover-chosen').hidden = chosen.size !== 1;
+  $('cover-chosen').disabled = chosen.size !== 1;
   $('all').checked = chosen.size > 0 && chosen.size === shown.length;
   $('all').indeterminate = chosen.size > 0 && chosen.size < shown.length;
 }
-const picker = makePicker($('by'), () => { chosen.clear(); renderPhotos(); }); // never act on photos that are not in sight
+const picker = makePicker($('by'), () => { chosen.clear(); renderPhotos(true); }); // never act on photos that are not in sight
 $('all').onchange = () => {
   chosen.clear();
   if ($('all').checked) for (const { id } of visible()) chosen.add(id);
@@ -211,7 +238,7 @@ $('all').onchange = () => {
 };
 
 async function remove(ids) {
-  if (!confirm(`Trajno obrisati odabrano (${photoCount(ids.length)})? To se ne može vratiti.`)) return false;
+  if (!await ask(`Trajno obrisati odabrano (${photoCount(ids.length)})?\nTo se ne može vratiti.`, 'Obriši')) return false;
   await backend.deletePhotos(folder.id, ids);
   await load();
 }
@@ -229,6 +256,7 @@ const fromViewer = (work) => async (id) => {
 const viewer = makeViewer({
   url: src,
   saveUrl: (id, name) => backend.downloadUrl(folder.id, id, name),
+  tileOf: (id) => cells.get(id)?.firstChild,
   tools: { Naslovna: fromViewer(useAsCover), Obriši: fromViewer((id) => remove([id])) },
 });
 onClick('remove-chosen', () => remove([...chosen]));
@@ -239,6 +267,7 @@ onClick('cover-chosen', async () => {
 });
 
 const saving = (id, pick) => onClick(id, async () => {
+  if (!folder.guests) return; // not loaded yet
   const label = $(id).textContent;
   try {
     await backend.download(folder.id, folder.name, pick(), (text) => { $(id).textContent = `Preuzimam ${text}`; });
@@ -329,7 +358,7 @@ $('details').addEventListener('submit', async (e) => {
 $('remove-album').onclick = async () => {
   const { id, name } = editing;
   const count = albums.find((a) => a.id === id)?.count ?? 0;
-  if (!confirm(`Trajno obrisati album „${name}” i sve u njemu (${photoCount(count)})? To se ne može vratiti.`)) return;
+  if (!await ask(`Trajno obrisati album „${name}” i sve u njemu (${photoCount(count)})?\nTo se ne može vratiti.`, 'Obriši')) return;
   $('remove-album').disabled = true;
   try {
     await backend.deleteAlbum(id);
@@ -370,9 +399,10 @@ $('two-step').addEventListener('close', () => {
   if (started) backend.twoStep.stop(started.id).catch(() => {}); // an unfinished one is of no use later
   started = null;
 });
+const renew = (form) => { for (const el of form.children) animate(el, { opacity: [0, 1] }, 600); }; // it now says something else
 $('two-step-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (factor && !confirm('Isključiti prijavu u dva koraka? Za prijavu će tada biti dovoljna lozinka.')) return;
+  if (factor && !await ask('Isključiti prijavu u dva koraka?\nZa prijavu će tada biti dovoljna lozinka.', 'Isključi')) return;
   $('two-step-save').disabled = true;
   $('two-step-error').textContent = '';
   try {
@@ -380,7 +410,7 @@ $('two-step-form').addEventListener('submit', async (e) => {
     else await backend.twoStep.finish(started.id, $('two-step-code').value);
     started = null;
     if (factor) $('two-step').close();
-    else await showTwoStep();
+    else await showTwoStep().then(() => renew(e.target));
   } catch (err) {
     $('two-step-error').textContent = explain(err);
   }
@@ -409,6 +439,7 @@ function onSubmit(form, work) {
     error.textContent = '';
     try {
       await work();
+      renew(form);
     } catch (err) {
       error.textContent = explain(err);
     }
@@ -442,7 +473,7 @@ function adminTool(label, email, work) {
     el.disabled = true;
     $('admins-error').textContent = '';
     await work(email).catch((err) => { $('admins-error').textContent = explain(err); });
-    el.disabled = false;
+    free(el);
   });
   el.setAttribute('aria-label', `${label}, ${email}`);
   return el;
@@ -454,7 +485,7 @@ async function showAdmins() {
       : [adminTool('Predaj ulogu', email, offerRole), adminTool('Ukloni', email, removeAdmin)]))));
 }
 async function removeAdmin(email) {
-  if (!confirm(`Ukloniti administratora ${email}? Odmah gubi pristup, a albumi i slike ostaju.`)) return;
+  if (!await ask(`Ukloniti administratora ${email}?\nOdmah gubi pristup, a albumi i slike ostaju.`, 'Ukloni')) return;
   $('admins-done').textContent = '';
   await backend.admins.remove(email);
   await showAdmins();
